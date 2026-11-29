@@ -1,0 +1,57 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build debug APK
+        run: |
+          set -o pipefail
+          ./gradlew assembleDebug --stacktrace --console=plain 2>&1 | tee build.log
+
+      - name: Upload APK (artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: KingOfKings-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish APK to Releases (dev-latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk KingOfKings.apk
+          gh release delete dev-latest --cleanup-tag -y || true
+          gh release create dev-latest KingOfKings.apk \
+            --prerelease \
+            --title "Son derleme" \
+            --notes "Otomatik derleme. Commit: ${GITHUB_SHA}"
+
+      - name: Publish build log (ci-logs branch)
+        if: always()
+        run: |
+          cp build.log /tmp/build.log || echo "log yok" > /tmp/build.log
+          git config user.name "ci"
+          git config user.email "ci@users.noreply.github.com"
+          git checkout --orphan ci-logs
+          git rm -rf . > /dev/null 2>&1 || true
+          cp /tmp/build.log build.log
+          git add build.log
+          git commit -m "build log ${GITHUB_SHA}"
+          git push -f origin ci-logs

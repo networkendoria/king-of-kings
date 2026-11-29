@@ -1,0 +1,247 @@
+package com.zyven.kingofkings
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.security.SecureRandom
+import java.util.zip.CRC32
+import java.util.zip.DataFormatException
+import java.util.zip.Deflater
+import java.util.zip.Inflater
+
+/** Kayıt paketinde ayrılan bina yuvası sayısı (ileride rütbeler büyüdükçe artırılır). */
+const val GEN_MAX = 8
+
+const val CODE_PREFIX = "KK1"
+private const val B32 = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+private const val MAX_RAW = 65536
+
+/** Oyuncunun tüm ilerlemesi. Sürümlüdür: ileride alan eklense bile eski kodlar yüklenir. */
+class SaveData(var playerId: String, var name: String, var createdAt: Long) {
+    var money = 0.0
+    var runEarned = 0.0
+    var totalEarned = 0.0
+    var rank = 0
+    var gens = IntArray(GEN_MAX)
+    var tapLevel = 0
+    var taps = 0L
+    var crowns = 0
+    var lastSeen = 0L
+
+    fun toJson(): JSONObject {
+        val o = JSONObject()
+        o.put("v", VERSION)
+        o.put("id", playerId)
+        o.put("name", name)
+        o.put("created", createdAt)
+        o.put("money", money)
+        o.put("run", runEarned)
+        o.put("total", totalEarned)
+        o.put("rank", rank)
+        o.put("tap", tapLevel)
+        o.put("taps", taps)
+        o.put("crowns", crowns)
+        o.put("seen", lastSeen)
+        val a = JSONArray()
+        for (g in gens) a.put(g)
+        o.put("gens", a)
+        return o
+    }
+
+    companion object {
+        const val VERSION = 1
+
+        fun cleanName(raw: String): String {
+            val s = raw.trim().filter { it.isLetterOrDigit() || it == ' ' || it == '_' }.take(16).trim()
+            return if (s.length >= 3) s else "Oyuncu"
+        }
+
+        private fun fin(x: Double): Double =
+            if (x.isNaN() || x.isInfinite() || x < 0.0) 0.0 else if (x > 1e300) 1e300 else x
+
+        fun fromJson(o: JSONObject): SaveData {
+            val ver = o.optInt("v", 0)
+            if (ver < 1 || ver > VERSION) throw IllegalArgumentException("Bu kod başka bir oyun sürümüne ait")
+            val id = o.optString("id", "")
+            if (id.length != 20) throw IllegalArgumentException("Kod bozuk")
+            val d = SaveData(id, cleanName(o.optString("name", "")), o.optLong("created", 0L))
+            d.money = fin(o.optDouble("money", 0.0))
+            d.runEarned = fin(o.optDouble("run", 0.0))
+            d.totalEarned = fin(o.optDouble("total", 0.0))
+            d.rank = o.optInt("rank", 0).coerceIn(0, 50)
+            d.tapLevel = o.optInt("tap", 0).coerceIn(0, 1000)
+            d.taps = o.optLong("taps", 0L).coerceAtLeast(0L)
+            d.crowns = o.optInt("crowns", 0).coerceIn(0, 1000000)
+            d.lastSeen = o.optLong("seen", 0L)
+            val a = o.optJSONArray("gens")
+            if (a != null) {
+                val n = if (a.length() < GEN_MAX) a.length() else GEN_MAX
+                for (i in 0 until n) d.gens[i] = a.optInt(i, 0).coerceIn(0, 100000)
+            }
+            return d
+        }
+    }
+}
+
+/** Cihazda kayıt saklama. */
+class SaveStore(context: Context) {
+    private val prefs = context.getSharedPreferences("kk_save", Context.MODE_PRIVATE)
+
+    fun load(): SaveData? {
+        val s = prefs.getString("save", null) ?: return null
+        return try {
+            SaveData.fromJson(JSONObject(s))
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    fun save(d: SaveData) {
+        d.lastSeen = System.currentTimeMillis()
+        prefs.edit().putString("save", d.toJson().toString()).apply()
+    }
+
+    fun newPlayer(name: String): SaveData {
+        val d = SaveData(randomId(), SaveData.cleanName(name), System.currentTimeMillis())
+        save(d)
+        return d
+    }
+
+    private fun randomId(): String {
+        val r = SecureRandom()
+        val sb = StringBuilder()
+        for (i in 0 until 20) sb.append(B32[r.nextInt(32)])
+        return sb.toString()
+    }
+}
+
+sealed class CodeResult {
+    class Ok(val data: SaveData) : CodeResult()
+    class Err(val msg: String) : CodeResult()
+}
+
+/**
+ * Kayıt kodu: kayıt paketi -> sıkıştır -> sağlama toplamı (CRC32) ekle -> Base32 (karışan harfler yok).
+ * Bu aşamada kod ilerlemenin kendisidir (sunucu yok). Sunucu aşamasında rastgele hesap koduna dönüşecek.
+ */
+object SaveCode {
+    fun encode(d: SaveData): String {
+        val raw = d.toJson().toString().toByteArray(Charsets.UTF_8)
+        val comp = deflate(raw)
+        val crc = CRC32()
+        crc.update(comp, 0, comp.size)
+        val c = crc.value
+        val out = ByteArray(comp.size + 4)
+        System.arraycopy(comp, 0, out, 0, comp.size)
+        out[comp.size] = ((c shr 24) and 0xFF).toByte()
+        out[comp.size + 1] = ((c shr 16) and 0xFF).toByte()
+        out[comp.size + 2] = ((c shr 8) and 0xFF).toByte()
+        out[comp.size + 3] = (c and 0xFF).toByte()
+        val full = CODE_PREFIX + b32enc(out)
+        val sb = StringBuilder()
+        var i = 0
+        while (i < full.length) {
+            if (i > 0) sb.append('-')
+            sb.append(full, i, if (i + 5 < full.length) i + 5 else full.length)
+            i += 5
+        }
+        return sb.toString()
+    }
+
+    fun decode(text: String): CodeResult {
+        var s = text.uppercase().filter { it.isLetterOrDigit() }
+        s = s.replace('O', '0').replace('I', '1').replace('L', '1')
+        if (s.isEmpty()) return CodeResult.Err("Kod boş")
+        if (!s.startsWith(CODE_PREFIX)) return CodeResult.Err("Bu bir King of Kings kayıt kodu değil")
+        val bytes = b32dec(s.substring(CODE_PREFIX.length))
+            ?: return CodeResult.Err("Koddaki bir karakter hatalı, tekrar kontrol et")
+        if (bytes.size < 8) return CodeResult.Err("Kod eksik, tamamını yapıştırdığından emin ol")
+        val n = bytes.size - 4
+        val crc = CRC32()
+        crc.update(bytes, 0, n)
+        val expected = ((bytes[n].toLong() and 0xFF) shl 24) or
+            ((bytes[n + 1].toLong() and 0xFF) shl 16) or
+            ((bytes[n + 2].toLong() and 0xFF) shl 8) or
+            (bytes[n + 3].toLong() and 0xFF)
+        if (crc.value != expected) return CodeResult.Err("Kod hatalı ya da eksik. Tamamını doğru yapıştırdığından emin ol")
+        val comp = bytes.copyOfRange(0, n)
+        val raw = inflate(comp) ?: return CodeResult.Err("Kod bozuk")
+        return try {
+            CodeResult.Ok(SaveData.fromJson(JSONObject(String(raw, Charsets.UTF_8))))
+        } catch (e: IllegalArgumentException) {
+            CodeResult.Err(e.message ?: "Kod bozuk")
+        } catch (e: Exception) {
+            CodeResult.Err("Kod bozuk")
+        }
+    }
+
+    private fun deflate(raw: ByteArray): ByteArray {
+        val def = Deflater(Deflater.BEST_COMPRESSION)
+        def.setInput(raw)
+        def.finish()
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(1024)
+        while (!def.finished()) {
+            val n = def.deflate(buf)
+            out.write(buf, 0, n)
+        }
+        def.end()
+        return out.toByteArray()
+    }
+
+    private fun inflate(comp: ByteArray): ByteArray? {
+        val inf = Inflater()
+        inf.setInput(comp)
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(1024)
+        try {
+            while (!inf.finished()) {
+                val n = inf.inflate(buf)
+                if (n == 0 && (inf.needsInput() || inf.needsDictionary())) return null
+                out.write(buf, 0, n)
+                if (out.size() > MAX_RAW) return null
+            }
+        } catch (e: DataFormatException) {
+            return null
+        } finally {
+            inf.end()
+        }
+        return out.toByteArray()
+    }
+
+    private fun b32enc(data: ByteArray): String {
+        val sb = StringBuilder()
+        var buffer = 0
+        var bits = 0
+        for (b in data) {
+            buffer = (buffer shl 8) or (b.toInt() and 0xFF)
+            bits += 8
+            while (bits >= 5) {
+                sb.append(B32[(buffer shr (bits - 5)) and 31])
+                bits -= 5
+            }
+            buffer = buffer and ((1 shl bits) - 1)
+        }
+        if (bits > 0) sb.append(B32[(buffer shl (5 - bits)) and 31])
+        return sb.toString()
+    }
+
+    private fun b32dec(s: String): ByteArray? {
+        val out = ByteArrayOutputStream()
+        var buffer = 0
+        var bits = 0
+        for (c in s) {
+            val v = B32.indexOf(c)
+            if (v < 0) return null
+            buffer = (buffer shl 5) or v
+            bits += 5
+            if (bits >= 8) {
+                out.write((buffer shr (bits - 8)) and 0xFF)
+                bits -= 8
+                buffer = buffer and ((1 shl bits) - 1)
+            }
+        }
+        return out.toByteArray()
+    }
+}

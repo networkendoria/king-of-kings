@@ -1,0 +1,176 @@
+package com.zyven.kingofkings
+
+import java.util.Locale
+import kotlin.math.floor
+import kotlin.math.ln
+import kotlin.math.pow
+
+/** Sayı biçimleme: 1.2K, 3.45M ... */
+object Fmt {
+    private val suffix = arrayOf("", "K", "M", "B", "T", "Qa", "Qi", "Sx")
+
+    fun money(v: Double): String {
+        if (v.isNaN() || v < 0.0) return "0"
+        if (v < 1000.0) return v.toLong().toString()
+        return big(v)
+    }
+
+    fun rate(v: Double): String {
+        if (v.isNaN() || v < 0.0) return "0"
+        if (v < 10.0) return String.format(Locale.US, "%.1f", v)
+        if (v < 1000.0) return v.toLong().toString()
+        return big(v)
+    }
+
+    private fun big(v: Double): String {
+        var x = v
+        var i = 0
+        while (x >= 1000.0 && i < suffix.size - 1) {
+            x /= 1000.0
+            i++
+        }
+        return String.format(Locale.US, "%.2f%s", x, suffix[i])
+    }
+}
+
+class GenDef(val name: String, val desc: String, val baseCost: Double, val baseIncome: Double)
+
+class RankDef(
+    val name: String,
+    val nextName: String,
+    val bgRes: Int,
+    val heroRes: Int,
+    val gens: List<GenDef>,
+    val promoTarget: Double,
+    val tapName: String
+)
+
+object Ranks {
+    val list: List<RankDef> = listOf(
+        RankDef(
+            name = "Kapıcı",
+            nextName = "Çöpçü",
+            bgRes = R.drawable.bg_apartman,
+            heroRes = R.drawable.char_kapici,
+            gens = listOf(
+                GenDef("Merdiveni Süpür", "Her gün aynı merdiven, aynı toz.", 15.0, 0.5),
+                GenDef("Postaları Dağıt", "Kapı kapı zarfları teslim et.", 120.0, 4.0),
+                GenDef("Çöpleri Topla", "Sabahın köründe çöp torbaları.", 1300.0, 32.0),
+                GenDef("Asansörü Boya", "Apartman biraz parlasın.", 14000.0, 240.0),
+                GenDef("Apartman Yöneticisi", "Aidatı toplayan kişi artık sensin.", 160000.0, 1800.0)
+            ),
+            promoTarget = 1_000_000.0,
+            tapName = "Daha İyi Süpürge"
+        )
+    )
+}
+
+/** Oyun kuralları. Ekranla ilgisi yok, sadece sayılar. */
+class Game(val save: SaveData) {
+    companion object {
+        const val GROWTH = 1.15
+        const val MODE_MAX = -1
+        val MILESTONES = intArrayOf(25, 50, 100, 200, 400)
+        const val TAP_BASE_COST = 40.0
+        const val TAP_COST_GROWTH = 2.6
+        const val TAP_MAX_LEVEL = 40
+    }
+
+    val rank: RankDef get() = Ranks.list[save.rank.coerceIn(0, Ranks.list.size - 1)]
+
+    fun milestoneMult(owned: Int): Double {
+        var m = 1.0
+        for (x in MILESTONES) if (owned >= x) m *= 2.0
+        return m
+    }
+
+    /** Bir sonraki çarpan eşiği, yoksa -1. */
+    fun nextMilestone(owned: Int): Int {
+        for (x in MILESTONES) if (owned < x) return x
+        return -1
+    }
+
+    private fun globalMult(): Double = 1.0 + save.crowns * 0.05
+
+    fun perUnit(i: Int): Double {
+        val def = rank.gens[i]
+        return def.baseIncome * milestoneMult(save.gens[i]) * globalMult()
+    }
+
+    fun genIncome(i: Int): Double = perUnit(i) * save.gens[i]
+
+    fun incomePerSec(): Double {
+        var s = 0.0
+        for (i in rank.gens.indices) s += genIncome(i)
+        return s
+    }
+
+    fun tapValue(): Double = (1.0 + save.tapLevel) * globalMult() + incomePerSec() * 0.03
+
+    private fun add(v: Double) {
+        save.money += v
+        save.runEarned += v
+        save.totalEarned += v
+    }
+
+    fun tap(): Double {
+        val v = tapValue()
+        add(v)
+        save.taps++
+        return v
+    }
+
+    fun update(dt: Double) {
+        val inc = incomePerSec()
+        if (inc > 0.0) add(inc * dt)
+    }
+
+    fun bulkCost(i: Int, k: Int): Double {
+        val def = rank.gens[i]
+        val owned = save.gens[i]
+        return def.baseCost * GROWTH.pow(owned.toDouble()) * (GROWTH.pow(k.toDouble()) - 1.0) / (GROWTH - 1.0)
+    }
+
+    fun maxAffordable(i: Int): Int {
+        val def = rank.gens[i]
+        val c0 = def.baseCost * GROWTH.pow(save.gens[i].toDouble())
+        if (save.money < c0) return 0
+        var k = floor(ln(1.0 + save.money * (GROWTH - 1.0) / c0) / ln(GROWTH)).toInt()
+        while (k > 0 && bulkCost(i, k) > save.money) k--
+        return k
+    }
+
+    /** Seçilen alım moduna göre şu an kaç adet alınabilir. */
+    fun buyCount(i: Int, mode: Int): Int {
+        val m = maxAffordable(i)
+        return if (mode == MODE_MAX) m else if (m < mode) m else mode
+    }
+
+    fun buy(i: Int, mode: Int): Boolean {
+        val k = buyCount(i, mode)
+        if (k < 1) return false
+        val c = bulkCost(i, k)
+        if (save.money < c) return false
+        save.money -= c
+        save.gens[i] += k
+        return true
+    }
+
+    fun tapUpgradeCost(): Double = TAP_BASE_COST * TAP_COST_GROWTH.pow(save.tapLevel.toDouble())
+
+    fun tapMaxed(): Boolean = save.tapLevel >= TAP_MAX_LEVEL
+
+    fun buyTapUpgrade(): Boolean {
+        if (tapMaxed()) return false
+        val c = tapUpgradeCost()
+        if (save.money < c) return false
+        save.money -= c
+        save.tapLevel++
+        return true
+    }
+
+    fun promoProgress(): Double {
+        val t = rank.promoTarget
+        return if (t <= 0.0) 0.0 else (save.runEarned / t).coerceIn(0.0, 1.0)
+    }
+}
