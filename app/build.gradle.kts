@@ -16,19 +16,23 @@ android {
         versionName = "0.2.0"
     }
 
-    signingConfigs {
-        // Sabit imza: tüm sürümler aynı anahtarla imzalanır, böylece üstüne kurulunca ilerleme silinmez.
-        create("kk") {
-            storeFile = file("kk-signing.jks")
-            storePassword = "kingofkings"
-            keyAlias = "kk"
-            keyPassword = "kingofkings"
+    // Sabit imza: anahtar repoda tutulmaz. GitHub Secret'tan (KK_KEYSTORE_B64) iş akışında app/kk-signing.jks olarak yazılır.
+    // Dosya yoksa (yerel/yedek) standart debug imzası kullanılır.
+    val kkKeystore = file("kk-signing.jks")
+    if (kkKeystore.exists()) {
+        signingConfigs {
+            create("kk") {
+                storeFile = kkKeystore
+                storePassword = System.getenv("KK_PASS")
+                keyAlias = "kk"
+                keyPassword = System.getenv("KK_PASS")
+            }
         }
     }
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("kk")
+            if (kkKeystore.exists()) signingConfig = signingConfigs.getByName("kk")
         }
         release {
             isMinifyEnabled = false

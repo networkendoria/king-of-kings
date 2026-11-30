@@ -21,7 +21,20 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Imza anahtarını hazırla
+        env:
+          KK_KEYSTORE_B64: ${{ secrets.KK_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KK_KEYSTORE_B64" ]; then
+            echo "$KK_KEYSTORE_B64" | base64 -d > app/kk-signing.jks
+            echo "Sabit imza anahtarı bulundu."
+          else
+            echo "UYARI: KK_KEYSTORE_B64 secret yok, standart debug imzası kullanılacak."
+          fi
+
       - name: Build debug APK
+        env:
+          KK_PASS: ${{ secrets.KK_PASS }}
         run: |
           set -o pipefail
           ./gradlew assembleDebug --stacktrace --console=plain 2>&1 | tee build.log

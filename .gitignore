@@ -11,4 +11,3 @@
 *.keystore
 *.jks
 
-!app/kk-signing.jks
