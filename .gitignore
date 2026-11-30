@@ -10,3 +10,5 @@
 .cxx/
 *.keystore
 *.jks
+
+!app/kk-signing.jks

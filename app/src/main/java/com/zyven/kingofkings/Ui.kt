@@ -1,0 +1,532 @@
+package com.zyven.kingofkings
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import kotlin.math.sin
+
+/** Renkler */
+object Pal {
+    val BG = Color.parseColor("#1B0A10")
+    val GOLD = Color.parseColor("#F2B632")
+    val TEXT = Color.parseColor("#F5E9DA")
+    val SUB = Color.parseColor("#C0A59E")
+    val RED = Color.parseColor("#FF6B6B")
+    val GREEN = Color.parseColor("#8CDCA0")
+    val INK = Color.parseColor("#3A2410")
+}
+
+fun Context.dpf(v: Float): Float = v * resources.displayMetrics.density
+fun Context.dpi(v: Int): Int = (v * resources.displayMetrics.density + 0.5f).toInt()
+
+/** Bir çerçeve/düğme görünümü: üst yüz rengi, alt yüz rengi, parlak kenar, koyu kalınlık, perçin rengi, yazı rengi. */
+class FrameStyle(
+    val faceTop: Int,
+    val faceBottom: Int,
+    val rimLight: Int,
+    val rimDark: Int,
+    val stud: Int,
+    val text: Int
+) {
+    companion object {
+        private fun c(s: String): Int = Color.parseColor(s)
+
+        val GOLD = FrameStyle(c("#FFD66E"), c("#D79A22"), c("#FFF3C2"), c("#6B3F0A"), c("#FFF3C2"), c("#2A1604"))
+        val GOOD = FrameStyle(c("#58C877"), c("#25823F"), c("#C4F7D0"), c("#0C3A1B"), c("#C4F7D0"), c("#FFFFFF"))
+        val DISABLED = FrameStyle(c("#5E4C52"), c("#3C2F34"), c("#8F7C82"), c("#1F171A"), c("#8F7C82"), c("#BBA9AD"))
+        val WINE = FrameStyle(c("#4B1C2C"), c("#2C0F1A"), c("#C98B1E"), c("#12050A"), c("#F0C77A"), c("#F5E9DA"))
+        val CARD = FrameStyle(c("#5A2536"), c("#3A1523"), c("#9B6A2A"), c("#14060B"), c("#F0C77A"), c("#F5E9DA"))
+        val BRONZE = FrameStyle(c("#7A4D26"), c("#44270F"), c("#E2AE62"), c("#1B0E06"), c("#F6D08A"), c("#FBEFD9"))
+        val BRONZE_CARD = FrameStyle(c("#8D5B2E"), c("#5A3416"), c("#E9BB78"), c("#24130A"), c("#F6D08A"), c("#FBEFD9"))
+        val PARCH = FrameStyle(c("#F2E0B9"), c("#D8BC87"), c("#FFF8E2"), c("#6B4A22"), c("#8B5E2B"), c("#3A2410"))
+        val PARCH_CARD = FrameStyle(c("#FFF5DA"), c("#EBD7A6"), c("#FFFFFF"), c("#8B6A38"), c("#B08A4A"), c("#3A2410"))
+        val SLATE = FrameStyle(c("#33415A"), c("#1B2436"), c("#8197BA"), c("#0A0E16"), c("#B3C5E0"), c("#EAF0FA"))
+        val SLATE_CARD = FrameStyle(c("#3C4B67"), c("#222C42"), c("#8EA3C6"), c("#0B101A"), c("#B3C5E0"), c("#EAF0FA"))
+    }
+}
+
+/** Yarı 3 boyutlu görünüm: kalın alt kenar, degrade yüz, parlama, kenar çizgisi, isteğe bağlı perçinler. */
+class BevelDrawable(
+    private val ctx: Context,
+    private var style: FrameStyle,
+    private val radiusDp: Float,
+    private val studs: Boolean,
+    private val depthDp: Float
+) : Drawable() {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rect = RectF()
+    private val rect2 = RectF()
+    private var pressed = false
+    private var a = 255
+    private var faceShader: LinearGradient? = null
+    private var glossShader: LinearGradient? = null
+    private var lastTop = -1f
+    private var lastBottom = -1f
+    private var lastStyle: FrameStyle? = null
+
+    fun setStyle(s: FrameStyle) {
+        if (s !== style) {
+            style = s
+            invalidateSelf()
+        }
+    }
+
+    override fun draw(c: Canvas) {
+        val b = bounds
+        if (b.width() <= 0 || b.height() <= 0) return
+        val d = ctx.dpf(depthDp)
+        val r = ctx.dpf(radiusDp)
+        val off = if (pressed) d * 0.7f else 0f
+        val left = b.left.toFloat()
+        val right = b.right.toFloat()
+
+        // kalınlık (alt kenar)
+        rect.set(left, b.top.toFloat() + d, right, b.bottom.toFloat())
+        p.shader = null
+        p.style = Paint.Style.FILL
+        p.color = style.rimDark
+        p.alpha = a
+        c.drawRoundRect(rect, r, r, p)
+
+        // yüz
+        val top = b.top.toFloat() + off
+        val bottom = b.bottom.toFloat() - d + off
+        rect.set(left, top, right, bottom)
+        if (faceShader == null || lastTop != top || lastBottom != bottom || lastStyle !== style) {
+            faceShader = LinearGradient(0f, top, 0f, bottom, style.faceTop, style.faceBottom, Shader.TileMode.CLAMP)
+            val gl = top + (bottom - top) * 0.5f
+            glossShader = LinearGradient(
+                0f, top, 0f, gl,
+                Color.argb(95, 255, 255, 255), Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP
+            )
+            lastTop = top
+            lastBottom = bottom
+            lastStyle = style
+        }
+        p.shader = faceShader
+        p.alpha = a
+        c.drawRoundRect(rect, r, r, p)
+
+        // parlama
+        val sw = ctx.dpf(1.5f)
+        rect2.set(left + sw, top + sw, right - sw, top + (bottom - top) * 0.5f)
+        p.shader = glossShader
+        p.alpha = a
+        c.drawRoundRect(rect2, r - sw, r - sw, p)
+        p.shader = null
+
+        // kenar çizgisi
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = sw
+        p.color = style.rimLight
+        p.alpha = (a * 0.8f).toInt()
+        rect2.set(left + sw / 2f, top + sw / 2f, right - sw / 2f, bottom - sw / 2f)
+        c.drawRoundRect(rect2, r, r, p)
+        p.style = Paint.Style.FILL
+
+        // perçinler
+        if (studs && b.width() > ctx.dpf(60f) && bottom - top > ctx.dpf(40f)) {
+            val inset = ctx.dpf(8f)
+            val sr = ctx.dpf(2.6f)
+            val xs = floatArrayOf(left + inset, right - inset)
+            val ys = floatArrayOf(top + inset, bottom - inset)
+            for (x in xs) for (y in ys) {
+                p.color = style.rimDark
+                p.alpha = a
+                c.drawCircle(x, y + 1f, sr + 0.6f, p)
+                p.color = style.stud
+                p.alpha = a
+                c.drawCircle(x, y, sr, p)
+            }
+        }
+    }
+
+    override fun isStateful(): Boolean = true
+
+    override fun onStateChange(state: IntArray): Boolean {
+        var pr = false
+        for (s in state) if (s == android.R.attr.state_pressed) pr = true
+        if (pr != pressed) {
+            pressed = pr
+            invalidateSelf()
+            return true
+        }
+        return false
+    }
+
+    override fun setAlpha(alpha: Int) {
+        a = alpha
+        invalidateSelf()
+    }
+
+    override fun setColorFilter(colorFilter: ColorFilter?) {}
+
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+}
+
+/** Özel düğme. */
+class UiButton(
+    ctx: Context,
+    label: CharSequence,
+    style: FrameStyle
+) : TextView(ctx) {
+    private val bev = BevelDrawable(ctx, style, 12f, false, 4f)
+    private var cur: FrameStyle = style
+
+    init {
+        text = label
+        gravity = Gravity.CENTER
+        typeface = Typeface.DEFAULT_BOLD
+        textSize = 16f
+        setTextColor(style.text)
+        background = bev
+        isClickable = true
+        val h = ctx.dpi(16)
+        setPadding(h, ctx.dpi(10), h, ctx.dpi(10) + ctx.dpi(4))
+    }
+
+    fun applyStyle(s: FrameStyle) {
+        if (s === cur) return
+        cur = s
+        bev.setStyle(s)
+        setTextColor(s.text)
+    }
+
+    override fun performClick(): Boolean {
+        Sfx.play(Sfx.CLICK, 0.5f, 1f)
+        return super.performClick()
+    }
+}
+
+/** Basit çizimli simgeler. */
+object Icons {
+    const val COINS = 0
+    const val UP = 1
+    const val SCROLL = 2
+    const val MENU = 3
+    const val LOCK = 4
+
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val path = Path()
+    private val r = RectF()
+
+    fun draw(c: Canvas, kind: Int, cx: Float, cy: Float, s: Float, color: Int, ink: Int) {
+        p.shader = null
+        p.strokeCap = Paint.Cap.ROUND
+        p.strokeJoin = Paint.Join.ROUND
+        when (kind) {
+            COINS -> {
+                for (i in 0 until 3) {
+                    val y = cy + (1 - i) * s * 0.24f
+                    r.set(cx - s * 0.38f, y - s * 0.14f, cx + s * 0.38f, y + s * 0.14f)
+                    p.style = Paint.Style.FILL
+                    p.color = color
+                    c.drawOval(r, p)
+                    p.style = Paint.Style.STROKE
+                    p.strokeWidth = s * 0.06f
+                    p.color = ink
+                    c.drawOval(r, p)
+                }
+            }
+            UP -> {
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = s * 0.15f
+                p.color = color
+                for (i in 0 until 2) {
+                    val y = cy + (i - 0.5f) * s * 0.42f
+                    path.reset()
+                    path.moveTo(cx - s * 0.34f, y + s * 0.14f)
+                    path.lineTo(cx, y - s * 0.16f)
+                    path.lineTo(cx + s * 0.34f, y + s * 0.14f)
+                    c.drawPath(path, p)
+                }
+            }
+            SCROLL -> {
+                r.set(cx - s * 0.32f, cy - s * 0.42f, cx + s * 0.32f, cy + s * 0.42f)
+                p.style = Paint.Style.FILL
+                p.color = color
+                c.drawRoundRect(r, s * 0.1f, s * 0.1f, p)
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = s * 0.09f
+                p.color = ink
+                path.reset()
+                path.moveTo(cx - s * 0.15f, cy + s * 0.02f)
+                path.lineTo(cx - s * 0.03f, cy + s * 0.16f)
+                path.lineTo(cx + s * 0.17f, cy - s * 0.16f)
+                c.drawPath(path, p)
+            }
+            MENU -> {
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = s * 0.13f
+                p.color = color
+                for (i in -1..1) {
+                    val y = cy + i * s * 0.28f
+                    c.drawLine(cx - s * 0.36f, y, cx + s * 0.36f, y, p)
+                }
+            }
+            LOCK -> {
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = s * 0.11f
+                p.color = color
+                r.set(cx - s * 0.2f, cy - s * 0.42f, cx + s * 0.2f, cy + s * 0.12f)
+                c.drawArc(r, 180f, 180f, false, p)
+                c.drawLine(cx - s * 0.2f, cy - s * 0.15f, cx - s * 0.2f, cy, p)
+                c.drawLine(cx + s * 0.2f, cy - s * 0.15f, cx + s * 0.2f, cy, p)
+                p.style = Paint.Style.FILL
+                r.set(cx - s * 0.32f, cy - s * 0.04f, cx + s * 0.32f, cy + s * 0.4f)
+                c.drawRoundRect(r, s * 0.08f, s * 0.08f, p)
+                p.color = ink
+                c.drawCircle(cx, cy + s * 0.16f, s * 0.06f, p)
+            }
+        }
+    }
+}
+
+/** Alt sekme düğmesi. */
+class TabView(ctx: Context, private val kind: Int, private val label: String) : View(ctx) {
+    var selectedTab = false
+        set(v) {
+            field = v
+            invalidate()
+        }
+    var locked = false
+        set(v) {
+            field = v
+            invalidate()
+        }
+    var glow = false
+        set(v) {
+            field = v
+            invalidate()
+        }
+
+    private val bgSel = BevelDrawable(ctx, FrameStyle.GOLD, 12f, false, 3f)
+    private val bgOff = BevelDrawable(ctx, FrameStyle.SLATE, 12f, false, 3f)
+    private val bgLock = BevelDrawable(ctx, FrameStyle.DISABLED, 12f, false, 3f)
+    private val tp = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val gp = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rr = RectF()
+    private val pressedState = intArrayOf(android.R.attr.state_pressed)
+    private val normalState = intArrayOf()
+
+    init {
+        isClickable = true
+        tp.textAlign = Paint.Align.CENTER
+        tp.typeface = Typeface.DEFAULT_BOLD
+        tp.textSize = ctx.dpf(11f)
+        gp.style = Paint.Style.STROKE
+        gp.strokeWidth = ctx.dpf(3f)
+    }
+
+    override fun performClick(): Boolean {
+        if (!locked) Sfx.play(Sfx.CLICK, 0.5f, 1f)
+        return super.performClick()
+    }
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val bg = if (locked) bgLock else if (selectedTab) bgSel else bgOff
+        bg.setBounds(0, 0, width, height)
+        bg.setState(if (isPressed && !locked) pressedState else normalState)
+        bg.draw(c)
+
+        val fg: Int
+        val ink: Int
+        if (locked) {
+            fg = Color.parseColor("#9A888D")
+            ink = Color.parseColor("#3C2F34")
+        } else if (selectedTab) {
+            fg = Color.parseColor("#2A1604")
+            ink = Color.parseColor("#FFD66E")
+        } else {
+            fg = Color.parseColor("#EAF0FA")
+            ink = Color.parseColor("#1B2436")
+        }
+        Icons.draw(c, if (locked) Icons.LOCK else kind, w / 2f, h * 0.36f, h * 0.38f, fg, ink)
+        tp.color = fg
+        c.drawText(label, w / 2f, h * 0.80f, tp)
+
+        if (glow && !locked) {
+            val k = 0.55f + 0.45f * sin(System.nanoTime() / 1.8e8f)
+            gp.color = Color.argb((255 * k).toInt(), 255, 224, 138)
+            rr.set(2f, 2f, w - 2f, h - 2f)
+            c.drawRoundRect(rr, ctx().dpf(12f), ctx().dpf(12f), gp)
+            postInvalidateOnAnimation()
+        }
+    }
+
+    private fun ctx(): Context = context
+}
+
+/** İlerleme çubuğu. */
+class BarView(ctx: Context) : View(ctx) {
+    var progress = 0f
+        set(v) {
+            val x = if (v < 0f) 0f else if (v > 1f) 1f else v
+            if (x != field) {
+                field = x
+                invalidate()
+            }
+        }
+
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val r = RectF()
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val rad = h / 2f
+        r.set(0f, 0f, w, h)
+        p.shader = null
+        p.style = Paint.Style.FILL
+        p.color = Color.parseColor("#12050A")
+        c.drawRoundRect(r, rad, rad, p)
+        val inset = context.dpf(1.5f)
+        val fw = (w - inset * 2f) * progress
+        if (fw > 0f) {
+            val ih = h - inset * 2f
+            r.set(inset, inset, inset + (if (fw < ih) ih else fw), h - inset)
+            p.shader = LinearGradient(
+                0f, inset, 0f, h - inset,
+                Color.parseColor("#FFE08A"), Color.parseColor("#D18A12"), Shader.TileMode.CLAMP
+            )
+            c.drawRoundRect(r, rad - inset, rad - inset, p)
+            p.shader = null
+        }
+    }
+}
+
+/** En fazla belirli bir yüksekliğe kadar büyüyen kaydırma alanı. */
+class MaxHeightScroll(ctx: Context, private val maxH: Int) : ScrollView(ctx) {
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(maxH, View.MeasureSpec.AT_MOST))
+    }
+}
+
+/** Oyunun kendi uyarı ve bilgi pencereleri (Android'in hazır pencereleri kullanılmaz). */
+class Overlay(private val ctx: Context, private val host: FrameLayout) {
+    class Btn(val label: String, val action: (() -> Unit)? = null)
+
+    private val modals = ArrayList<View>()
+    private var toastView: View? = null
+    private val h = Handler(Looper.getMainLooper())
+
+    fun hasModal(): Boolean = modals.isNotEmpty()
+
+    fun closeTop(): Boolean {
+        if (modals.isEmpty()) return false
+        val v = modals.removeAt(modals.size - 1)
+        host.removeView(v)
+        return true
+    }
+
+    fun toast(msg: String) {
+        val old = toastView
+        if (old != null) host.removeView(old)
+        val tv = TextView(ctx)
+        tv.text = msg
+        tv.setTextColor(Pal.TEXT)
+        tv.textSize = 14f
+        tv.typeface = Typeface.DEFAULT_BOLD
+        tv.gravity = Gravity.CENTER
+        tv.background = BevelDrawable(ctx, FrameStyle.WINE, 14f, false, 3f)
+        tv.setPadding(ctx.dpi(18), ctx.dpi(10), ctx.dpi(18), ctx.dpi(13))
+        val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        lp.topMargin = ctx.dpi(90)
+        lp.leftMargin = ctx.dpi(20)
+        lp.rightMargin = ctx.dpi(20)
+        tv.alpha = 0f
+        host.addView(tv, lp)
+        toastView = tv
+        tv.animate().alpha(1f).setDuration(150).start()
+        h.postDelayed({
+            if (toastView === tv) {
+                tv.animate().alpha(0f).setDuration(250).withEndAction {
+                    host.removeView(tv)
+                    if (toastView === tv) toastView = null
+                }.start()
+            }
+        }, 2400)
+    }
+
+    fun modal(title: String, body: String, vararg buttons: Btn) {
+        val dim = FrameLayout(ctx)
+        dim.setBackgroundColor(Color.argb(190, 0, 0, 0))
+        dim.isClickable = true
+
+        val card = LinearLayout(ctx)
+        card.orientation = LinearLayout.VERTICAL
+        card.background = BevelDrawable(ctx, FrameStyle.WINE, 18f, true, 5f)
+        card.setPadding(ctx.dpi(18), ctx.dpi(18), ctx.dpi(18), ctx.dpi(23))
+
+        val t = TextView(ctx)
+        t.text = title
+        t.gravity = Gravity.CENTER
+        t.typeface = Typeface.DEFAULT_BOLD
+        t.textSize = 18f
+        t.setTextColor(FrameStyle.GOLD.text)
+        t.background = BevelDrawable(ctx, FrameStyle.GOLD, 10f, false, 3f)
+        t.setPadding(ctx.dpi(12), ctx.dpi(8), ctx.dpi(12), ctx.dpi(11))
+        card.addView(t, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        val b = TextView(ctx)
+        b.text = body
+        b.textSize = 15f
+        b.setTextColor(Pal.TEXT)
+        b.setLineSpacing(0f, 1.15f)
+        val maxH = (ctx.resources.displayMetrics.heightPixels * 0.42f).toInt()
+        val sc = MaxHeightScroll(ctx, maxH)
+        sc.isVerticalScrollBarEnabled = false
+        sc.addView(b)
+        val slp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        slp.topMargin = ctx.dpi(14)
+        card.addView(sc, slp)
+
+        for ((i, bt) in buttons.withIndex()) {
+            val ub = UiButton(ctx, bt.label, if (i == 0) FrameStyle.GOLD else FrameStyle.SLATE)
+            ub.setOnClickListener {
+                if (modals.remove(dim)) host.removeView(dim)
+                bt.action?.invoke()
+            }
+            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            lp.topMargin = ctx.dpi(if (i == 0) 16 else 10)
+            card.addView(ub, lp)
+        }
+
+        val w = (ctx.resources.displayMetrics.widthPixels * 0.88f).toInt()
+        val clp = FrameLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT)
+        clp.gravity = Gravity.CENTER
+        dim.addView(card, clp)
+        host.addView(dim, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        modals.add(dim)
+
+        dim.alpha = 0f
+        card.scaleX = 0.92f
+        card.scaleY = 0.92f
+        dim.animate().alpha(1f).setDuration(160).start()
+        card.animate().scaleX(1f).scaleY(1f).setDuration(160).start()
+        Sfx.play(Sfx.UNLOCK, 0.35f, 1.2f)
+    }
+}

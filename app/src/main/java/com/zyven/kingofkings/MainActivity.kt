@@ -1,13 +1,15 @@
 package com.zyven.kingofkings
 
+import android.Manifest
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -16,50 +18,79 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
+import android.view.animation.Animation
+import android.view.animation.ScaleAnimation
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
-
-private val C_BG = Color.parseColor("#1B0A10")
-private val C_PANEL = Color.parseColor("#240D15")
-private val C_CARD = Color.parseColor("#33141F")
-private val C_CARD2 = Color.parseColor("#3F1A28")
-private val C_GOLD = Color.parseColor("#F2B632")
-private val C_GOLD_DARK = Color.parseColor("#A9741B")
-private val C_TEXT = Color.parseColor("#F5E9DA")
-private val C_SUB = Color.parseColor("#B79C97")
-private val C_RED = Color.parseColor("#FF6B6B")
 
 private val NAME_RE = Regex("^[\\p{L}\\p{N} _]{3,16}$")
 private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
 private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 
 private const val KOD_BILGI =
-    "Kayıt kodu, ilerlemenin kendisidir. Oyunu silip tekrar yüklersen ya da telefon değiştirirsen " +
-        "bu kodu girerek kaldığın yerden devam edersin.\n\n" +
+    "Kayıt kodu, ilerlemenin bir fotoğrafıdır. Oyunu silip tekrar yüklersen ya da telefon değiştirirsen " +
+        "bu kodu girerek devam edersin.\n\n" +
+        "• Kod, kopyaladığın andaki ilerlemeyi içerir. Çok ilerledikten sonra Menü'den yeni kod kopyala.\n" +
         "• Kodu güvenli bir yere kaydet (notlar, kendine mesaj).\n" +
         "• Kodu kimseyle paylaşma: kodu bilen biri ilerlemeni yükleyebilir.\n" +
-        "• Kod, kopyaladığın andaki ilerlemeyi içerir. Çok ilerledikten sonra yeni kod kopyala.\n" +
+        "• Oyunu güncellerken silmene gerek yok: yeni sürümü üstüne kurman yeterli, ilerleme korunur.\n" +
         "• Kodu kaybedersen ilerlemeni geri getirmeyi garanti edemeyiz."
 
 class MainActivity : Activity() {
 
-    private class Row(val title: TextView, val sub: TextView, val btn: Button)
+    private class JobRow(
+        val root: LinearLayout,
+        val badge: TextView,
+        val title: TextView,
+        val sub: TextView,
+        val bar: BarView,
+        val btn: UiButton
+    )
 
     private lateinit var store: SaveStore
-    private var game: Game? = null
+    private lateinit var settings: SharedPreferences
+    private lateinit var screen: FrameLayout
+    private lateinit var overlay: Overlay
     private val ui = Handler(Looper.getMainLooper())
+
+    private var game: Game? = null
+    private var gv: GameView? = null
     private var back: (() -> Boolean)? = null
     private var buyMode = 1
+    private var tab = 0
+    private var loopsOn = false
 
-    private val rows = ArrayList<Row>()
-    private var tapRow: Row? = null
-    private var promoRow: Row? = null
-    private var modeBtn: Button? = null
+    @Volatile
+    private var loadProgress = 0f
+
+    // oyun ekranı parçaları
+    private var panelHolder: FrameLayout? = null
+    private var tabBar: LinearLayout? = null
+    private var hintBar: TextView? = null
+    private val tabViews = ArrayList<TabView>()
+    private val pages = ArrayList<View>()
+    private val jobRows = ArrayList<JobRow>()
+    private val modeBtns = ArrayList<UiButton>()
+    private var modeRow: LinearLayout? = null
+    private var tapTitle: TextView? = null
+    private var tapSub: TextView? = null
+    private var tapBtn: UiButton? = null
+    private var promoBar: BarView? = null
+    private var promoText: TextView? = null
+    private var questCol: LinearLayout? = null
+    private var questSig = ""
+    private var claimBtns = ArrayList<UiButton>()
+    private var soundBtn: UiButton? = null
+    private var notifBtn: UiButton? = null
+    private var lastStep = -1
+
+    private val tabStyles = arrayOf(FrameStyle.WINE, FrameStyle.BRONZE, FrameStyle.PARCH, FrameStyle.SLATE)
+    private val tabNames = arrayOf("İşler", "Güçlen", "Görevler", "Menü")
+    private val tabIcons = intArrayOf(Icons.COINS, Icons.UP, Icons.SCROLL, Icons.MENU)
 
     private val autosave = object : Runnable {
         override fun run() {
@@ -70,78 +101,97 @@ class MainActivity : Activity() {
 
     private val refresher = object : Runnable {
         override fun run() {
-            refreshPanel()
+            refresh()
             ui.postDelayed(this, 250)
         }
     }
 
+    // ---------- ayarlar ----------
+
+    private var soundOn: Boolean
+        get() = settings.getBoolean("sound", true)
+        set(v) {
+            settings.edit().putBoolean("sound", v).apply()
+            Sfx.enabled = v
+        }
+
+    private var notifOn: Boolean
+        get() = settings.getBoolean("notif", true)
+        set(v) {
+            settings.edit().putBoolean("notif", v).apply()
+        }
+
+    // ---------- yaşam döngüsü ----------
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = SaveStore(this)
-        val s = store.load()
-        if (s == null) showIntro() else startGame(s)
+        settings = getSharedPreferences("kk_settings", Context.MODE_PRIVATE)
+        Sfx.init(this)
+        Sfx.enabled = soundOn
+
+        val root = FrameLayout(this)
+        root.setBackgroundColor(Pal.BG)
+        screen = FrameLayout(this)
+        root.addView(screen, FrameLayout.LayoutParams(MATCH, MATCH))
+        val ov = FrameLayout(this)
+        root.addView(ov, FrameLayout.LayoutParams(MATCH, MATCH))
+        overlay = Overlay(this, ov)
+        setContentView(root)
+
+        showLoading()
     }
 
     override fun onPause() {
         super.onPause()
+        gv?.running = false
         saveNow()
         stopLoops()
+        val g = game
+        if (g != null && g.save.tut >= 5 && notifOn && g.incomePerSec() > 0.0) {
+            Reminder.schedule(this, (Game.OFFLINE_CAP_SEC * 1000.0).toLong())
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        if (game != null) startLoops()
+        Reminder.cancel(this)
+        val g = game
+        if (g != null) {
+            applyOffline()
+            gv?.running = true
+            startLoops()
+        }
+    }
+
+    override fun onDestroy() {
+        stopLoops()
+        super.onDestroy()
     }
 
     @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
     override fun onBackPressed() {
+        if (overlay.closeTop()) return
         val b = back
         if (b != null && b()) return
+        if (game != null && tab != 0 && (game?.save?.tut ?: 0) >= 5) {
+            showTab(0)
+            return
+        }
         super.onBackPressed()
     }
 
     // ---------- yardımcılar ----------
 
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
-
-    private fun rounded(color: Int, radius: Int, stroke: Int = 0): GradientDrawable {
-        val d = GradientDrawable()
-        d.setColor(color)
-        d.cornerRadius = dp(radius).toFloat()
-        if (stroke != 0) d.setStroke(dp(1), stroke)
-        return d
-    }
+    private fun dp(v: Int): Int = dpi(v)
 
     private fun label(text: String, size: Float, color: Int, bold: Boolean): TextView {
         val t = TextView(this)
         t.text = text
         t.textSize = size
         t.setTextColor(color)
-        if (bold) t.setTypeface(null, Typeface.BOLD)
+        if (bold) t.typeface = Typeface.DEFAULT_BOLD
         return t
-    }
-
-    private fun button(text: String, primary: Boolean): Button {
-        val b = Button(this)
-        b.text = text
-        b.setAllCaps(false)
-        b.stateListAnimator = null
-        b.setTextColor(if (primary) C_BG else C_TEXT)
-        b.background = rounded(if (primary) C_GOLD else C_CARD2, 14, if (primary) 0 else C_GOLD_DARK)
-        b.setPadding(dp(16), dp(12), dp(16), dp(12))
-        b.textSize = 16f
-        b.setTypeface(null, Typeface.BOLD)
-        return b
-    }
-
-    private fun input(hint: String): EditText {
-        val e = EditText(this)
-        e.hint = hint
-        e.setHintTextColor(C_SUB)
-        e.setTextColor(C_TEXT)
-        e.background = rounded(C_CARD2, 12, C_GOLD_DARK)
-        e.setPadding(dp(14), dp(12), dp(14), dp(12))
-        return e
     }
 
     private fun lp(top: Int = 0, width: Int = MATCH): LinearLayout.LayoutParams {
@@ -150,24 +200,9 @@ class MainActivity : Activity() {
         return p
     }
 
-    private fun column(): LinearLayout {
-        val c = LinearLayout(this)
-        c.orientation = LinearLayout.VERTICAL
-        c.gravity = Gravity.CENTER_HORIZONTAL
-        c.setPadding(dp(24), dp(24), dp(24), dp(24))
-        return c
-    }
-
     private fun setScreen(content: View) {
-        val sv = ScrollView(this)
-        sv.setBackgroundColor(C_BG)
-        sv.isFillViewport = true
-        sv.addView(content, ViewGroup.LayoutParams(MATCH, WRAP))
-        setContentView(sv)
-    }
-
-    private fun toast(s: String) {
-        Toast.makeText(this, s, Toast.LENGTH_LONG).show()
+        screen.removeAllViews()
+        screen.addView(content, FrameLayout.LayoutParams(MATCH, MATCH))
     }
 
     private fun saveNow() {
@@ -176,47 +211,173 @@ class MainActivity : Activity() {
     }
 
     private fun startLoops() {
-        ui.removeCallbacks(autosave)
-        ui.removeCallbacks(refresher)
+        if (loopsOn) return
+        loopsOn = true
         ui.postDelayed(autosave, 10000)
         ui.post(refresher)
     }
 
     private fun stopLoops() {
+        loopsOn = false
         ui.removeCallbacks(autosave)
         ui.removeCallbacks(refresher)
     }
 
-    // ---------- giriş ekranları ----------
+    private fun setT(t: TextView, s: String) {
+        if (t.text.toString() != s) t.text = s
+    }
 
-    private fun showIntro() {
-        stopLoops()
-        game = null
+    private fun pulse(v: View, on: Boolean) {
+        if (on) {
+            if (v.animation == null) {
+                val a = ScaleAnimation(
+                    1f, 1.07f, 1f, 1.07f,
+                    Animation.RELATIVE_TO_SELF, 0.5f, Animation.RELATIVE_TO_SELF, 0.5f
+                )
+                a.duration = 500
+                a.repeatCount = Animation.INFINITE
+                a.repeatMode = Animation.REVERSE
+                v.startAnimation(a)
+            }
+        } else if (v.animation != null) {
+            v.clearAnimation()
+        }
+    }
+
+    /** Arka plan görseli + koyu perde + ortalanmış sütun. */
+    private fun backdropPage(): Pair<FrameLayout, LinearLayout> {
+        val f = FrameLayout(this)
+        val iv = ImageView(this)
+        iv.setImageBitmap(Art.get(this, R.drawable.bg_sokak))
+        iv.scaleType = ImageView.ScaleType.CENTER_CROP
+        f.addView(iv, FrameLayout.LayoutParams(MATCH, MATCH))
+        val dim = View(this)
+        dim.setBackgroundColor(Color.argb(185, 20, 6, 12))
+        f.addView(dim, FrameLayout.LayoutParams(MATCH, MATCH))
+        val sc = ScrollView(this)
+        sc.isFillViewport = true
+        sc.isVerticalScrollBarEnabled = false
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.gravity = Gravity.CENTER
+        col.setPadding(dp(28), dp(28), dp(28), dp(28))
+        sc.addView(col, FrameLayout.LayoutParams(MATCH, WRAP))
+        f.addView(sc, FrameLayout.LayoutParams(MATCH, MATCH))
+        return Pair(f, col)
+    }
+
+    private fun versionName(): String {
+        return try {
+            packageManager.getPackageInfo(packageName, 0).versionName ?: ""
+        } catch (e: Exception) {
+            ""
+        }
+    }
+
+    private fun styledInput(hint: String): EditText {
+        val et = EditText(this)
+        et.hint = hint
+        et.setHintTextColor(Pal.SUB)
+        et.setTextColor(Pal.TEXT)
+        et.textSize = 16f
+        val bg = GradientDrawable()
+        bg.setColor(Color.parseColor("#12050A"))
+        bg.cornerRadius = dpf(12f)
+        bg.setStroke(dp(2), Color.parseColor("#9B6A2A"))
+        et.background = bg
+        et.setPadding(dp(14), dp(12), dp(14), dp(12))
+        return et
+    }
+
+    // ---------- yükleme ekranı ----------
+
+    private fun showLoading() {
         back = null
-        val col = column()
+        val f = FrameLayout(this)
+        f.setBackgroundColor(Pal.BG)
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
         col.gravity = Gravity.CENTER
         val logo = ImageView(this)
         logo.setImageResource(R.drawable.logo)
         logo.adjustViewBounds = true
-        val lw = (resources.displayMetrics.widthPixels * 0.8f).toInt()
+        val lw = (resources.displayMetrics.widthPixels * 0.62f).toInt()
+        col.addView(logo, LinearLayout.LayoutParams(lw, WRAP))
+        val bar = BarView(this)
+        col.addView(bar, LinearLayout.LayoutParams((lw * 0.9f).toInt(), dp(12)).also { it.topMargin = dp(28) })
+        val msg = label("Hazırlanıyor...", 13f, Pal.SUB, false)
+        msg.gravity = Gravity.CENTER
+        col.addView(msg, lp(10))
+        f.addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
+        val ver = label("v" + versionName(), 11f, Pal.SUB, false)
+        val vlp = FrameLayout.LayoutParams(WRAP, WRAP)
+        vlp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        vlp.bottomMargin = dp(18)
+        f.addView(ver, vlp)
+        setScreen(f)
+
+        loadProgress = 0f
+        val appCtx = applicationContext
+        Thread {
+            Art.preload(appCtx) { p -> loadProgress = p }
+        }.start()
+
+        val t0 = System.currentTimeMillis()
+        val tick = object : Runnable {
+            override fun run() {
+                val el = (System.currentTimeMillis() - t0) / 1500f
+                val shown = if (loadProgress < el) loadProgress else el
+                bar.progress = shown
+                if (shown >= 1f) {
+                    route()
+                } else {
+                    ui.postDelayed(this, 30)
+                }
+            }
+        }
+        ui.post(tick)
+    }
+
+    private fun route() {
+        val s = store.load()
+        if (s == null) showIntro() else startGame(s)
+    }
+
+    // ---------- giriş ----------
+
+    private fun showIntro() {
+        stopLoops()
+        game = null
+        gv = null
+        back = null
+        val (f, col) = backdropPage()
+        val logo = ImageView(this)
+        logo.setImageResource(R.drawable.logo)
+        logo.adjustViewBounds = true
+        val lw = (resources.displayMetrics.widthPixels * 0.7f).toInt()
         col.addView(logo, LinearLayout.LayoutParams(lw, WRAP))
 
-        val tag = label("Kapıcıdan Kralın Kralına", 16f, C_GOLD, true)
+        val tag = label("Kapıcıdan Kralın Kralına", 16f, Pal.GOLD, true)
         tag.gravity = Gravity.CENTER
-        col.addView(tag, lp(4))
+        col.addView(tag, lp(6))
 
-        val bNew = button("Yeni oyuncuyum", true)
+        val bNew = UiButton(this, "Yeni oyuncuyum", FrameStyle.GOLD)
+        bNew.textSize = 18f
         bNew.setOnClickListener { showNewPlayer() }
-        col.addView(bNew, lp(32))
+        col.addView(bNew, lp(30))
 
-        val bHave = button("Hesabım var", false)
+        val bHave = UiButton(this, "Hesabım var", FrameStyle.SLATE)
+        bHave.textSize = 18f
         bHave.setOnClickListener { showCode(false) }
-        col.addView(bHave, lp(12))
+        col.addView(bHave, lp(14))
 
-        val note = label("İlerlemen bu telefonda saklanır. Kayıt kodunla başka telefona taşıyabilirsin.", 12f, C_SUB, false)
+        val note = label("İlerlemen bu telefonda saklanır. Kayıt koduyla başka telefona taşıyabilirsin.", 12f, Pal.SUB, false)
         note.gravity = Gravity.CENTER
         col.addView(note, lp(20))
-        setScreen(col)
+        val ver = label("v" + versionName(), 11f, Pal.SUB, false)
+        ver.gravity = Gravity.CENTER
+        col.addView(ver, lp(10))
+        setScreen(f)
     }
 
     private fun showNewPlayer() {
@@ -224,22 +385,20 @@ class MainActivity : Activity() {
             showIntro()
             true
         }
-        val col = column()
-        col.gravity = Gravity.CENTER
-        col.addView(label("Adın ne?", 26f, C_GOLD, true), lp())
-        val sub = label("Oyunda bu isimle anılacaksın.", 14f, C_SUB, false)
-        col.addView(sub, lp(4))
+        val (f, col) = backdropPage()
+        col.addView(label("Adın ne?", 28f, Pal.GOLD, true), lp())
+        col.addView(label("Oyunda bu isimle anılacaksın.", 14f, Pal.SUB, false), lp(4))
 
-        val et = input("Adın (3-16 karakter)")
+        val et = styledInput("Adın (3-16 karakter)")
         et.filters = arrayOf<InputFilter>(InputFilter.LengthFilter(16))
         et.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         et.setSingleLine(true)
-        col.addView(et, lp(20))
+        col.addView(et, lp(22))
 
-        val err = label("", 13f, C_RED, false)
+        val err = label("", 13f, Pal.RED, false)
         col.addView(err, lp(8))
 
-        val go = button("Başla", true)
+        val go = UiButton(this, "Başla", FrameStyle.GOLD)
         go.setOnClickListener {
             val raw = et.text.toString().trim()
             if (!NAME_RE.matches(raw)) {
@@ -247,38 +406,35 @@ class MainActivity : Activity() {
             } else {
                 val d = store.newPlayer(raw)
                 startGame(d)
-                showCodeInfo()
             }
         }
-        col.addView(go, lp(12))
+        col.addView(go, lp(14))
 
-        val bk = button("Geri", false)
+        val bk = UiButton(this, "Geri", FrameStyle.SLATE)
         bk.setOnClickListener { showIntro() }
-        col.addView(bk, lp(10))
-        setScreen(col)
+        col.addView(bk, lp(12))
+        setScreen(f)
     }
 
     private fun showCode(fromGame: Boolean) {
         stopLoops()
         back = {
             if (fromGame) {
-                showGame()
-                startLoops()
+                val g = game
+                if (g != null) startGame(g.save, false)
             } else {
                 showIntro()
             }
             true
         }
-        val col = column()
-        col.gravity = Gravity.CENTER
-        col.addView(label(if (fromGame) "İlerleme yükle" else "Hesabını yükle", 26f, C_GOLD, true), lp())
-        val info = label(
-            "Kayıt kodunu aşağıya yapıştır. Kodun tamamını, tireleriyle ya da tiresiz girebilirsin.",
-            14f, C_SUB, false
+        val (f, col) = backdropPage()
+        col.addView(label(if (fromGame) "İlerleme yükle" else "Hesabını yükle", 26f, Pal.GOLD, true), lp())
+        col.addView(
+            label("Kayıt kodunu aşağıya yapıştır. Kodun tamamını, tireleriyle ya da tiresiz girebilirsin.", 14f, Pal.SUB, false),
+            lp(6)
         )
-        col.addView(info, lp(6))
 
-        val et = input("KK1XX-XXXXX-...")
+        val et = styledInput("KK1XX-XXXXX-...")
         et.minLines = 5
         et.gravity = Gravity.TOP
         et.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
@@ -286,10 +442,10 @@ class MainActivity : Activity() {
         et.setHorizontallyScrolling(false)
         col.addView(et, lp(16))
 
-        val err = label("", 13f, C_RED, false)
+        val err = label("", 13f, Pal.RED, false)
         col.addView(err, lp(8))
 
-        val paste = button("Panodan yapıştır", false)
+        val paste = UiButton(this, "Panodan yapıştır", FrameStyle.SLATE)
         paste.setOnClickListener {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             val clip = cm.primaryClip
@@ -298,7 +454,7 @@ class MainActivity : Activity() {
         }
         col.addView(paste, lp(8))
 
-        val load = button("Yükle", true)
+        val load = UiButton(this, "Yükle", FrameStyle.GOLD)
         load.setOnClickListener {
             val r = SaveCode.decode(et.text.toString())
             if (r is CodeResult.Err) {
@@ -306,12 +462,12 @@ class MainActivity : Activity() {
             } else if (r is CodeResult.Ok) {
                 val data = r.data
                 if (fromGame) {
-                    AlertDialog.Builder(this)
-                        .setTitle("Emin misin?")
-                        .setMessage("Şu anki ilerlemenin üstüne yazılacak. Önce mevcut kodunu kopyalamak istersen Geri dön.")
-                        .setPositiveButton("Evet, yükle") { _, _ -> applyLoaded(data) }
-                        .setNegativeButton("Vazgeç", null)
-                        .show()
+                    overlay.modal(
+                        "Emin misin?",
+                        "Şu anki ilerlemenin üstüne yazılacak. Önce mevcut kodunu kopyalamak istersen Geri dön.",
+                        Overlay.Btn("Evet, yükle") { applyLoaded(data) },
+                        Overlay.Btn("Vazgeç")
+                    )
                 } else {
                     applyLoaded(data)
                 }
@@ -319,26 +475,27 @@ class MainActivity : Activity() {
         }
         col.addView(load, lp(10))
 
-        val bk = button("Geri", false)
+        val bk = UiButton(this, "Geri", FrameStyle.SLATE)
         bk.setOnClickListener {
             if (fromGame) {
-                showGame()
-                startLoops()
+                val g = game
+                if (g != null) startGame(g.save, false)
             } else {
                 showIntro()
             }
         }
-        col.addView(bk, lp(10))
-        setScreen(col)
+        col.addView(bk, lp(12))
+        setScreen(f)
     }
 
     private fun applyLoaded(d: SaveData) {
+        d.lastSeen = System.currentTimeMillis() // yüklenen kod için çevrimdışı kazanç verilmez
         store.save(d)
-        startGame(d)
-        toast("İlerleme yüklendi. Hoş geldin " + d.name + "!")
+        startGame(d, false)
+        overlay.toast("İlerleme yüklendi. Hoş geldin " + d.name + "!")
     }
 
-    // ---------- kayıt kodu iletişimi ----------
+    // ---------- kayıt kodu ----------
 
     private fun copyCode() {
         val g = game ?: return
@@ -346,183 +503,613 @@ class MainActivity : Activity() {
         val code = SaveCode.encode(g.save)
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText("King of Kings kayıt kodu", code))
-        toast("Kayıt kodu kopyalandı. Güvenli bir yere yapıştır!")
+        overlay.toast("Kayıt kodu kopyalandı. Güvenli bir yere yapıştır!")
     }
 
-    private fun showCodeInfo() {
-        AlertDialog.Builder(this)
-            .setTitle("Kayıt kodun hazır")
-            .setMessage(KOD_BILGI)
-            .setPositiveButton("Kodu kopyala") { _, _ -> copyCode() }
-            .setNegativeButton("Sonra", null)
-            .show()
-    }
-
-    private fun showMenu() {
-        val items = arrayOf<CharSequence>("Kayıt kodunu kopyala", "Kodla ilerleme yükle", "Kayıt kodu nedir?")
-        AlertDialog.Builder(this)
-            .setTitle("Menü")
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> copyCode()
-                    1 -> {
-                        saveNow()
-                        showCode(true)
-                    }
-                    else -> showCodeInfo()
-                }
+    private fun showCodeInfo(thenAsk: Boolean) {
+        overlay.modal(
+            "Kayıt kodun hazır",
+            KOD_BILGI,
+            Overlay.Btn("Kodu kopyala") {
+                copyCode()
+                if (thenAsk) askNotif()
+            },
+            Overlay.Btn("Sonra") {
+                if (thenAsk) askNotif()
             }
-            .show()
+        )
+    }
+
+    // ---------- bildirim ----------
+
+    private fun requestNotifPermission() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7)
+        }
+    }
+
+    private fun askNotif() {
+        if (settings.getBoolean("asked_notif", false)) return
+        settings.edit().putBoolean("asked_notif", true).apply()
+        overlay.modal(
+            "Kasan dolunca haber vereyim mi?",
+            "Oyunu kapattığında çalışanların en fazla 2 saatlik kazanç biriktirir. Kasa dolunca sana bildirim gönderirim. İstediğin zaman Menü'den kapatabilirsin.",
+            Overlay.Btn("Evet, haber ver") {
+                notifOn = true
+                requestNotifPermission()
+            },
+            Overlay.Btn("Hayır") { notifOn = false }
+        )
+    }
+
+    private fun applyOffline() {
+        val g = game ?: return
+        val e = g.applyOffline(System.currentTimeMillis())
+        if (e > 0.0) {
+            Sfx.play(Sfx.COIN, 0.6f, 1f)
+            overlay.modal(
+                "Hoş geldin!",
+                "Sen yokken çalışanların ₺" + Fmt.money(e) + " kazandı.\n(En fazla 2 saatlik kazanç birikir.)",
+                Overlay.Btn("Harika")
+            )
+        }
     }
 
     // ---------- oyun ekranı ----------
 
-    private fun startGame(s: SaveData) {
-        game = Game(s)
-        showGame()
+    private fun startGame(s: SaveData, offline: Boolean = true) {
+        val g = Game(s)
+        game = g
+        g.rollDay(System.currentTimeMillis())
+        buyMode = 1
+        tab = 0
+        lastStep = -1
+        showGame(g)
+        gv?.running = true
         startLoops()
+        if (offline) applyOffline()
+        if (s.tut >= 5 && !settings.getBoolean("asked_notif", false)) {
+            ui.postDelayed({ askNotif() }, 1800)
+        }
     }
 
-    private fun makeRow(list: LinearLayout, onClick: () -> Unit): Row {
-        val box = LinearLayout(this)
-        box.orientation = LinearLayout.HORIZONTAL
-        box.gravity = Gravity.CENTER_VERTICAL
-        box.background = rounded(C_CARD, 12, C_GOLD_DARK)
-        box.setPadding(dp(12), dp(8), dp(8), dp(8))
-
-        val left = LinearLayout(this)
-        left.orientation = LinearLayout.VERTICAL
-        val title = label("", 16f, C_TEXT, true)
-        val sub = label("", 12f, C_SUB, false)
-        left.addView(title)
-        left.addView(sub)
-
-        val btn = button("", true)
-        btn.textSize = 13f
-        btn.setPadding(dp(10), dp(6), dp(10), dp(6))
-        btn.minWidth = dp(96)
-        btn.setOnClickListener { onClick() }
-
-        box.addView(left, LinearLayout.LayoutParams(0, WRAP, 1f))
-        box.addView(btn, LinearLayout.LayoutParams(WRAP, WRAP))
-
-        val p = LinearLayout.LayoutParams(MATCH, WRAP)
-        p.topMargin = dp(8)
-        list.addView(box, p)
-        return Row(title, sub, btn)
-    }
-
-    private fun showGame() {
-        val g = game ?: return
+    private fun showGame(g: Game) {
         back = null
+        tabViews.clear()
+        pages.clear()
+        jobRows.clear()
+        modeBtns.clear()
+        claimBtns = ArrayList()
+        questSig = ""
 
-        val root = LinearLayout(this)
-        root.orientation = LinearLayout.VERTICAL
-        root.setBackgroundColor(C_BG)
-        root.addView(GameView(this, g), LinearLayout.LayoutParams(MATCH, 0, 0.9f))
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setBackgroundColor(Pal.BG)
 
-        val panel = LinearLayout(this)
-        panel.orientation = LinearLayout.VERTICAL
-        panel.setBackgroundColor(C_PANEL)
-        panel.setPadding(dp(10), dp(8), dp(10), dp(8))
-
-        val head = LinearLayout(this)
-        head.orientation = LinearLayout.HORIZONTAL
-        val mode = button("Alım ×1", false)
-        mode.textSize = 14f
-        mode.setPadding(dp(8), dp(6), dp(8), dp(6))
-        val menu = button("Menü", false)
-        menu.textSize = 14f
-        menu.setPadding(dp(8), dp(6), dp(8), dp(6))
-        val lpm = LinearLayout.LayoutParams(0, WRAP, 1f)
-        val lpn = LinearLayout.LayoutParams(0, WRAP, 1f)
-        lpn.leftMargin = dp(8)
-        head.addView(mode, lpm)
-        head.addView(menu, lpn)
-        panel.addView(head, LinearLayout.LayoutParams(MATCH, WRAP))
-        modeBtn = mode
-        mode.setOnClickListener {
-            buyMode = if (buyMode == 1) 10 else if (buyMode == 10) Game.MODE_MAX else 1
-            mode.text = if (buyMode == Game.MODE_MAX) "Alım Maks" else "Alım ×" + buyMode
-            refreshPanel()
+        val view = GameView(this, g)
+        view.onTap = { _ ->
+            Sfx.play(Sfx.TAP, 0.45f, 0.92f + (System.nanoTime() % 17L) / 100f)
         }
-        menu.setOnClickListener { showMenu() }
-        mode.text = if (buyMode == Game.MODE_MAX) "Alım Maks" else "Alım ×" + buyMode
+        gv = view
+        col.addView(view, LinearLayout.LayoutParams(MATCH, 0, 1f))
 
-        val sv = ScrollView(this)
-        val list = LinearLayout(this)
-        list.orientation = LinearLayout.VERTICAL
-        sv.addView(list, ViewGroup.LayoutParams(MATCH, WRAP))
-        panel.addView(sv, LinearLayout.LayoutParams(MATCH, 0, 1f))
-        root.addView(panel, LinearLayout.LayoutParams(MATCH, 0, 1.1f))
+        val hint = TextView(this)
+        hint.setTextColor(FrameStyle.GOLD.text)
+        hint.typeface = Typeface.DEFAULT_BOLD
+        hint.textSize = 14f
+        hint.gravity = Gravity.CENTER
+        hint.background = BevelDrawable(this, FrameStyle.GOLD, 10f, false, 3f)
+        hint.setPadding(dp(12), dp(8), dp(12), dp(11))
+        val hlp = LinearLayout.LayoutParams(MATCH, WRAP)
+        hlp.setMargins(dp(10), dp(6), dp(10), dp(2))
+        col.addView(hint, hlp)
+        hintBar = hint
 
-        rows.clear()
-        tapRow = makeRow(list) {
-            if (g.buyTapUpgrade()) {
-                refreshPanel()
-                saveNow()
-            }
+        val holder = FrameLayout(this)
+        val ph = (resources.displayMetrics.heightPixels * 0.40f).toInt()
+        val plp = LinearLayout.LayoutParams(MATCH, ph)
+        plp.setMargins(dp(6), dp(4), dp(6), 0)
+        col.addView(holder, plp)
+        panelHolder = holder
+
+        pages.add(buildJobsPage(g))
+        pages.add(buildPowerPage(g))
+        pages.add(buildQuestPage())
+        pages.add(buildMenuPage(g))
+
+        val bar = LinearLayout(this)
+        bar.orientation = LinearLayout.HORIZONTAL
+        bar.setPadding(dp(4), dp(4), dp(4), dp(6))
+        for (i in 0 until 4) {
+            val tv = TabView(this, tabIcons[i], tabNames[i])
+            val idx = i
+            tv.setOnClickListener { onTabClick(idx) }
+            tabViews.add(tv)
+            val tlp = LinearLayout.LayoutParams(0, dp(62), 1f)
+            tlp.setMargins(dp(3), dp(2), dp(3), dp(2))
+            bar.addView(tv, tlp)
         }
-        for (i in g.rank.gens.indices) {
-            rows.add(makeRow(list) {
-                if (g.buy(i, buyMode)) {
-                    refreshPanel()
-                    saveNow()
-                }
-            })
-        }
-        promoRow = makeRow(list) { }
+        col.addView(bar, LinearLayout.LayoutParams(MATCH, WRAP))
+        tabBar = bar
 
-        setContentView(root)
-        refreshPanel()
+        setScreen(col)
+        showTab(0)
+        refresh()
     }
 
-    private fun refreshPanel() {
-        val g = game ?: return
-        val rank = g.rank
-
-        for (i in rows.indices) {
-            if (i >= rank.gens.size) break
-            val r = rows[i]
-            val def = rank.gens[i]
-            val owned = g.save.gens[i]
-            val n = g.buyCount(i, buyMode)
-            val k = if (n < 1) 1 else n
-            val cost = g.bulkCost(i, k)
-            r.title.text = def.name + "  ×" + owned
-            val nm = g.nextMilestone(owned)
-            var s = def.desc + "\n+" + Fmt.rate(g.perUnit(i)) + "/sn her biri"
-            if (owned > 0) s += " · toplam " + Fmt.rate(g.genIncome(i)) + "/sn"
-            if (nm > 0) s += " · ×2 için " + nm + " adet"
-            r.sub.text = s
-            r.btn.text = "Al" + (if (k > 1) " ×" + k else "") + "\n₺" + Fmt.money(cost)
-            r.btn.isEnabled = n >= 1
-            r.btn.alpha = if (n >= 1) 1f else 0.45f
+    private fun tabUnlocked(i: Int, step: Int): Boolean {
+        return when (i) {
+            0 -> true
+            1 -> step >= 3
+            2 -> step >= 4
+            else -> step >= 5
         }
+    }
 
-        val tr = tapRow
-        if (tr != null) {
-            tr.title.text = rank.tapName + "  Sv " + g.save.tapLevel
-            tr.sub.text = "Dokunuş başına +" + Fmt.rate(g.tapValue())
-            if (g.tapMaxed()) {
-                tr.btn.text = "MAKS"
-                tr.btn.isEnabled = false
-                tr.btn.alpha = 0.45f
-            } else {
-                val ok = g.save.money >= g.tapUpgradeCost()
-                tr.btn.text = "Geliştir\n₺" + Fmt.money(g.tapUpgradeCost())
-                tr.btn.isEnabled = ok
-                tr.btn.alpha = if (ok) 1f else 0.45f
+    private fun onTabClick(i: Int) {
+        val g = game ?: return
+        if (!tabUnlocked(i, g.save.tut)) {
+            overlay.toast("Bu bölüm henüz kilitli")
+            return
+        }
+        showTab(i)
+    }
+
+    private fun showTab(i: Int) {
+        val holder = panelHolder ?: return
+        tab = i
+        holder.removeAllViews()
+        holder.background = BevelDrawable(this, tabStyles[i], 16f, true, 4f)
+        holder.setPadding(dp(10), dp(10), dp(10), dp(14))
+        holder.addView(pages[i], FrameLayout.LayoutParams(MATCH, MATCH))
+        for (k in tabViews.indices) tabViews[k].selectedTab = (k == i)
+        refresh()
+    }
+
+    // ---------- sayfalar ----------
+
+    private fun pageScroll(inner: LinearLayout): ScrollView {
+        val sv = ScrollView(this)
+        sv.isVerticalScrollBarEnabled = false
+        sv.addView(inner, FrameLayout.LayoutParams(MATCH, WRAP))
+        return sv
+    }
+
+    private fun vcol(): LinearLayout {
+        val c = LinearLayout(this)
+        c.orientation = LinearLayout.VERTICAL
+        return c
+    }
+
+    private fun cardBox(style: FrameStyle): LinearLayout {
+        val c = LinearLayout(this)
+        c.orientation = LinearLayout.HORIZONTAL
+        c.gravity = Gravity.CENTER_VERTICAL
+        c.background = BevelDrawable(this, style, 12f, false, 3f)
+        c.setPadding(dp(10), dp(8), dp(10), dp(11))
+        return c
+    }
+
+    private fun buildJobsPage(g: Game): View {
+        val col = vcol()
+        val mr = LinearLayout(this)
+        mr.orientation = LinearLayout.HORIZONTAL
+        val modes = intArrayOf(1, 10, Game.MODE_MAX)
+        for (m in modes) {
+            val b = UiButton(this, if (m == Game.MODE_MAX) "Maks" else "×" + m, FrameStyle.SLATE)
+            b.textSize = 13f
+            b.setPadding(dp(8), dp(5), dp(8), dp(9))
+            val mm = m
+            b.setOnClickListener {
+                buyMode = mm
+                refresh()
+            }
+            modeBtns.add(b)
+            val blp = LinearLayout.LayoutParams(0, WRAP, 1f)
+            blp.setMargins(dp(3), 0, dp(3), dp(6))
+            mr.addView(b, blp)
+        }
+        modeRow = mr
+        col.addView(mr, LinearLayout.LayoutParams(MATCH, WRAP))
+
+        for (i in g.rank.gens.indices) {
+            val row = makeJobRow(g, i)
+            jobRows.add(row)
+            val rlp = LinearLayout.LayoutParams(MATCH, WRAP)
+            rlp.setMargins(0, 0, 0, dp(6))
+            col.addView(row.root, rlp)
+        }
+        return pageScroll(col)
+    }
+
+    private fun makeJobRow(g: Game, i: Int): JobRow {
+        val root = cardBox(FrameStyle.CARD)
+
+        val badge = TextView(this)
+        badge.gravity = Gravity.CENTER
+        badge.typeface = Typeface.DEFAULT_BOLD
+        badge.textSize = 15f
+        badge.setTextColor(FrameStyle.GOLD.text)
+        badge.background = BevelDrawable(this, FrameStyle.GOLD, 20f, false, 3f)
+        root.addView(badge, LinearLayout.LayoutParams(dp(44), dp(47)))
+
+        val mid = vcol()
+        val title = label(g.rank.gens[i].name, 15f, Pal.TEXT, true)
+        val sub = label("", 11f, Pal.SUB, false)
+        val bar = BarView(this)
+        mid.addView(title, LinearLayout.LayoutParams(WRAP, WRAP))
+        mid.addView(sub, lp(1))
+        mid.addView(bar, LinearLayout.LayoutParams(MATCH, dp(6)).also { it.topMargin = dp(5) })
+        val mlp = LinearLayout.LayoutParams(0, WRAP, 1f)
+        mlp.setMargins(dp(10), 0, dp(8), 0)
+        root.addView(mid, mlp)
+
+        val btn = UiButton(this, "", FrameStyle.DISABLED)
+        btn.textSize = 13f
+        btn.setPadding(dp(10), dp(6), dp(10), dp(10))
+        btn.minWidth = dp(92)
+        val idx = i
+        btn.setOnClickListener {
+            val gg = game
+            if (gg != null) {
+                if (gg.buy(idx, buyMode)) {
+                    Sfx.play(Sfx.BUY, 0.55f, 1f)
+                    saveNow()
+                } else {
+                    overlay.toast("Yeterli paran yok")
+                }
+                refresh()
             }
         }
+        root.addView(btn, LinearLayout.LayoutParams(WRAP, WRAP))
+        return JobRow(root, badge, title, sub, bar, btn)
+    }
 
-        val pr = promoRow
-        if (pr != null) {
-            pr.title.text = "Terfi: " + rank.nextName
-            pr.sub.text = "Hedef: ₺" + Fmt.money(rank.promoTarget) + " kazanç · %" + (g.promoProgress() * 100.0).toInt()
-            pr.btn.text = "Yakında"
-            pr.btn.isEnabled = false
-            pr.btn.alpha = 0.45f
+    private fun buildPowerPage(g: Game): View {
+        val col = vcol()
+        val card = cardBox(FrameStyle.BRONZE_CARD)
+        val mid = vcol()
+        val title = label(g.rank.tapName, 16f, Pal.TEXT, true)
+        val sub = label("", 12f, Color.parseColor("#F3DDB8"), false)
+        mid.addView(title, LinearLayout.LayoutParams(WRAP, WRAP))
+        mid.addView(sub, lp(3))
+        val mlp = LinearLayout.LayoutParams(0, WRAP, 1f)
+        mlp.setMargins(0, 0, dp(8), 0)
+        card.addView(mid, mlp)
+        val btn = UiButton(this, "", FrameStyle.DISABLED)
+        btn.textSize = 13f
+        btn.setPadding(dp(10), dp(6), dp(10), dp(10))
+        btn.minWidth = dp(96)
+        btn.setOnClickListener {
+            val gg = game
+            if (gg != null) {
+                if (gg.buyTapUpgrade()) {
+                    Sfx.play(Sfx.BUY, 0.55f, 1f)
+                    saveNow()
+                } else if (gg.tapMaxed()) {
+                    overlay.toast("En üst seviyedesin")
+                } else {
+                    overlay.toast("Yeterli paran yok")
+                }
+                refresh()
+            }
         }
+        card.addView(btn, LinearLayout.LayoutParams(WRAP, WRAP))
+        tapTitle = title
+        tapSub = sub
+        tapBtn = btn
+        val clp = LinearLayout.LayoutParams(MATCH, WRAP)
+        clp.setMargins(0, 0, 0, dp(8))
+        col.addView(card, clp)
+
+        val promo = vcol()
+        promo.background = BevelDrawable(this, FrameStyle.BRONZE_CARD, 12f, false, 3f)
+        promo.setPadding(dp(12), dp(10), dp(12), dp(13))
+        promo.addView(label("Terfi: " + g.rank.nextName, 16f, Pal.TEXT, true), LinearLayout.LayoutParams(WRAP, WRAP))
+        val pt = label("", 12f, Color.parseColor("#F3DDB8"), false)
+        promo.addView(pt, lp(3))
+        val pb = BarView(this)
+        promo.addView(pb, LinearLayout.LayoutParams(MATCH, dp(10)).also { it.topMargin = dp(8) })
+        promo.addView(label("Terfi sistemi yakında geliyor.", 11f, Color.parseColor("#F3DDB8"), false), lp(8))
+        promoText = pt
+        promoBar = pb
+        col.addView(promo, LinearLayout.LayoutParams(MATCH, WRAP))
+        return pageScroll(col)
+    }
+
+    private fun buildQuestPage(): View {
+        val col = vcol()
+        questCol = col
+        return pageScroll(col)
+    }
+
+    private fun rebuildQuests(g: Game) {
+        val col = questCol ?: return
+        col.removeAllViews()
+        claimBtns = ArrayList()
+
+        col.addView(label("Günlük görevler", 15f, Pal.INK, true), LinearLayout.LayoutParams(WRAP, WRAP))
+        for (q in Quests.daily) col.addView(questCard(g, q, true), questLp())
+
+        col.addView(label("Hedefler", 15f, Pal.INK, true), lp(6))
+        var shown = 0
+        for (q in Quests.perm) {
+            if (shown >= 4) break
+            if (Quests.isClaimed(g, q, false)) continue
+            col.addView(questCard(g, q, false), questLp())
+            shown++
+        }
+        if (shown == 0) {
+            col.addView(label("Şimdilik tüm hedefleri tamamladın. Yenileri geliyor!", 13f, Pal.INK, false), lp(4))
+        }
+    }
+
+    private fun questLp(): LinearLayout.LayoutParams {
+        val p = LinearLayout.LayoutParams(MATCH, WRAP)
+        p.setMargins(0, dp(5), 0, 0)
+        return p
+    }
+
+    private fun questCard(g: Game, q: QuestDef, daily: Boolean): View {
+        val card = cardBox(FrameStyle.PARCH_CARD)
+        val mid = vcol()
+        mid.addView(label(q.title, 14f, Pal.INK, true), LinearLayout.LayoutParams(WRAP, WRAP))
+        mid.addView(label(q.desc, 12f, Color.parseColor("#6A4B28"), false), lp(1))
+        val pb = BarView(this)
+        pb.progress = Quests.fraction(g, q)
+        mid.addView(pb, LinearLayout.LayoutParams(MATCH, dp(7)).also { it.topMargin = dp(6) })
+        val mlp = LinearLayout.LayoutParams(0, WRAP, 1f)
+        mlp.setMargins(0, 0, dp(8), 0)
+        card.addView(mid, mlp)
+
+        val claimed = Quests.isClaimed(g, q, daily)
+        val done = Quests.isDone(g, q)
+        val reward = "₺" + Fmt.money(Quests.reward(g, q))
+        val b: UiButton
+        if (claimed) {
+            b = UiButton(this, "Alındı", FrameStyle.DISABLED)
+        } else if (done) {
+            b = UiButton(this, "Al\n" + reward, FrameStyle.GOOD)
+            val qq = q
+            val dd = daily
+            b.setOnClickListener {
+                val gg = game
+                if (gg != null) {
+                    val r = Quests.claim(gg, qq, dd)
+                    if (r > 0.0) {
+                        Sfx.play(Sfx.QUEST, 0.6f, 1f)
+                        overlay.toast("Görev ödülü: +₺" + Fmt.money(r))
+                        saveNow()
+                        refresh()
+                    }
+                }
+            }
+            claimBtns.add(b)
+        } else {
+            b = UiButton(this, "Ödül\n" + reward, FrameStyle.DISABLED)
+        }
+        b.textSize = 12f
+        b.setPadding(dp(8), dp(5), dp(8), dp(9))
+        b.minWidth = dp(78)
+        card.addView(b, LinearLayout.LayoutParams(WRAP, WRAP))
+        return card
+    }
+
+    private fun buildMenuPage(g: Game): View {
+        val col = vcol()
+        col.addView(label("Oyuncu: " + g.save.name, 16f, FrameStyle.SLATE.text, true), LinearLayout.LayoutParams(WRAP, WRAP))
+        col.addView(label("Sürüm " + versionName(), 12f, Color.parseColor("#9FB0CC"), false), lp(1))
+
+        val copy = UiButton(this, "Kayıt kodunu kopyala", FrameStyle.GOLD)
+        copy.setOnClickListener { copyCode() }
+        col.addView(copy, lp(10))
+        col.addView(label("Kod, tam şu anki ilerlemenle üretilir.", 11f, Color.parseColor("#9FB0CC"), false), lp(2))
+
+        val load = UiButton(this, "Kodla ilerleme yükle", FrameStyle.SLATE_CARD)
+        load.setOnClickListener {
+            saveNow()
+            showCode(true)
+        }
+        col.addView(load, lp(8))
+
+        val info = UiButton(this, "Kayıt kodu nedir?", FrameStyle.SLATE_CARD)
+        info.setOnClickListener { showCodeInfo(false) }
+        col.addView(info, lp(8))
+
+        val snd = UiButton(this, "", FrameStyle.SLATE_CARD)
+        snd.setOnClickListener {
+            soundOn = !soundOn
+            refresh()
+        }
+        col.addView(snd, lp(8))
+        soundBtn = snd
+
+        val nt = UiButton(this, "", FrameStyle.SLATE_CARD)
+        nt.setOnClickListener {
+            notifOn = !notifOn
+            if (notifOn) requestNotifPermission()
+            refresh()
+        }
+        col.addView(nt, lp(8))
+        notifBtn = nt
+        return pageScroll(col)
+    }
+
+    // ---------- yenileme ----------
+
+    private fun hintFor(step: Int): String {
+        return when (step) {
+            1 -> "İlk işini satın al: yeşil düğmeye dokun."
+            2 -> "Çalışanın işe başladı! Süpürge yükseltmesi için para biriktir."
+            3 -> "Yeni sekme açıldı: Güçlen'e dokun, süpürgeni yükselt."
+            4 -> "Görevler açıldı! İlk görevin ödülünü al."
+            else -> ""
+        }
+    }
+
+    private fun advance(g: Game, n: Int) {
+        g.save.tut = n
+        saveNow()
+        Sfx.play(Sfx.UNLOCK, 0.5f, 1f)
+        when (n) {
+            1 -> overlay.toast("Harika! Şimdi ilk işini satın al")
+            2 -> overlay.toast("İlk çalışanın işe başladı")
+            3 -> overlay.toast("Yeni bölüm açıldı: Güçlen")
+            4 -> overlay.toast("Yeni bölüm açıldı: Görevler")
+            5 -> {
+                overlay.toast("Öğretici bitti! Menü açıldı")
+                ui.postDelayed({ showCodeInfo(true) }, 900)
+            }
+        }
+        if (n == 1) showTab(0)
+        if (n == 3) showTab(0)
+    }
+
+    private fun refresh() {
+        val g = game ?: return
+        val view = gv ?: return
+        val s = g.save
+        g.rollDay(System.currentTimeMillis())
+
+        // öğretici ilerlemesi
+        val firstCost = g.rank.gens[0].baseCost
+        when (s.tut) {
+            0 -> if (s.money >= firstCost) advance(g, 1)
+            1 -> if (s.gens[0] >= 1) advance(g, 2)
+            2 -> if (s.money >= g.tapUpgradeCost()) advance(g, 3)
+            3 -> if (s.tapLevel >= 1) advance(g, 4)
+            4 -> if (s.qDone != 0L) advance(g, 5)
+        }
+        val step = s.tut
+
+        // üst çubuk
+        if (step == 0) {
+            view.barProgress = (s.money / firstCost).toFloat()
+            view.barText = "İlk iş için ₺" + Fmt.money(s.money) + " / ₺" + Fmt.money(firstCost)
+            view.pointHero = true
+        } else if (step == 2) {
+            val tc = g.tapUpgradeCost()
+            view.barProgress = (s.money / tc).toFloat()
+            view.barText = "Süpürge yükseltmesi: ₺" + Fmt.money(s.money) + " / ₺" + Fmt.money(tc)
+            view.pointHero = false
+        } else {
+            view.barProgress = -1f
+            view.pointHero = false
+        }
+
+        // yerleşim
+        if (step != lastStep) {
+            lastStep = step
+            val show = if (step == 0) View.GONE else View.VISIBLE
+            panelHolder?.visibility = show
+            tabBar?.visibility = show
+            val hb = hintBar
+            if (hb != null) {
+                val ht = hintFor(step)
+                hb.text = ht
+                hb.visibility = if (ht.isEmpty() || step == 0) View.GONE else View.VISIBLE
+            }
+            modeRow?.visibility = if (step >= 5) View.VISIBLE else View.GONE
+        }
+        for (i in tabViews.indices) tabViews[i].locked = !tabUnlocked(i, step)
+
+        // sekme ipuçları
+        tabViews[1].glow = step == 3 && tab != 1
+        tabViews[2].glow = step == 4 && tab != 2
+        pulse(tabViews[1], step == 3 && tab != 1)
+        pulse(tabViews[2], step == 4 && tab != 2)
+
+        refreshJobs(g, step)
+        refreshPower(g, step)
+        refreshQuests(g, step)
+        refreshMenu()
+    }
+
+    private fun refreshJobs(g: Game, step: Int) {
+        val s = g.save
+        for (i in jobRows.indices) {
+            val row = jobRows[i]
+            val def = g.rank.gens[i]
+            val owned = s.gens[i]
+            val visible = if (step == 1) {
+                i == 0
+            } else {
+                i == 0 || owned > 0 || s.gens[i - 1] > 0 || s.money >= def.baseCost * 0.5
+            }
+            row.root.visibility = if (visible) View.VISIBLE else View.GONE
+            if (!visible) continue
+
+            setT(row.badge, owned.toString())
+            val nm = g.nextMilestone(owned)
+            setT(
+                row.sub,
+                "+" + Fmt.rate(g.perUnit(i)) + "/sn her biri" +
+                    (if (nm > 0) "  ·  ×2: " + nm else "  ·  tam çarpan")
+            )
+            var prev = 0
+            for (x in Game.MILESTONES) if (x <= owned) prev = x
+            row.bar.progress = if (nm > 0) (owned - prev).toFloat() / (nm - prev).toFloat() else 1f
+
+            val k = g.buyCount(i, buyMode)
+            val kk = if (k < 1) 1 else k
+            val cost = g.bulkCost(i, kk)
+            setT(row.btn, "Al ×" + kk + "\n₺" + Fmt.money(cost))
+            row.btn.applyStyle(if (k >= 1) FrameStyle.GOOD else FrameStyle.DISABLED)
+        }
+        for (i in modeBtns.indices) {
+            val m = if (i == 0) 1 else if (i == 1) 10 else Game.MODE_MAX
+            modeBtns[i].applyStyle(if (m == buyMode) FrameStyle.GOLD else FrameStyle.SLATE)
+        }
+        if (jobRows.isNotEmpty()) pulse(jobRows[0].btn, step == 1)
+    }
+
+    private fun refreshPower(g: Game, step: Int) {
+        val tt = tapTitle ?: return
+        val ts = tapSub ?: return
+        val tb = tapBtn ?: return
+        val s = g.save
+        setT(tt, g.rank.tapName + "  ·  Sv " + s.tapLevel + "/" + Game.TAP_MAX_LEVEL)
+        setT(ts, "Dokunuş başına ₺" + Fmt.rate(g.tapValue()))
+        if (g.tapMaxed()) {
+            setT(tb, "En üst\nseviye")
+            tb.applyStyle(FrameStyle.DISABLED)
+        } else {
+            setT(tb, "Yükselt\n₺" + Fmt.money(g.tapUpgradeCost()))
+            tb.applyStyle(if (s.money >= g.tapUpgradeCost()) FrameStyle.GOOD else FrameStyle.DISABLED)
+        }
+        pulse(tb, step == 3 && tab == 1)
+        val p = g.promoProgress().toFloat()
+        promoBar?.progress = p
+        val pt = promoText
+        if (pt != null) setT(pt, "₺" + Fmt.money(s.runEarned) + " / ₺" + Fmt.money(g.rank.promoTarget) + "  (%" + (p * 100f).toInt() + ")")
+    }
+
+    private fun refreshQuests(g: Game, step: Int) {
+        val sb = StringBuilder()
+        for (q in Quests.daily) {
+            sb.append((Quests.fraction(g, q) * 20f).toInt()).append(Quests.isClaimed(g, q, true)).append(',')
+        }
+        var n = 0
+        for (q in Quests.perm) {
+            if (Quests.isClaimed(g, q, false)) continue
+            if (n >= 4) break
+            sb.append(q.id).append(':').append((Quests.fraction(g, q) * 20f).toInt()).append(',')
+            n++
+        }
+        val sig = sb.toString()
+        if (sig != questSig) {
+            questSig = sig
+            rebuildQuests(g)
+        }
+        // öğretici: ilk görev ödülü
+        for ((i, b) in claimBtns.withIndex()) pulse(b, step == 4 && i == 0 && tab == 2)
+        // sekmede "alınabilir ödül" göstergesi yok; Görevler sekmesine rozet yerine ipucu çubuğu yeterli
+    }
+
+    private fun refreshMenu() {
+        val sb = soundBtn ?: return
+        val nb = notifBtn ?: return
+        setT(sb, if (soundOn) "Ses: Açık" else "Ses: Kapalı")
+        setT(nb, if (notifOn) "Bildirimler: Açık" else "Bildirimler: Kapalı")
     }
 }

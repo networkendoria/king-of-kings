@@ -29,6 +29,16 @@ class SaveData(var playerId: String, var name: String, var createdAt: Long) {
     var crowns = 0
     var lastSeen = 0L
 
+    // v2 alanları
+    var tut = 5            // öğretici adımı (0-4 sürüyor, 5 bitti). Eski kayıtlar bitmiş sayılır.
+    var buys = 0L
+    var qDone = 0L         // alınmış kalıcı görevler (bit maskesi)
+    var dayKey = 0
+    var dTaps = 0L
+    var dBuys = 0L
+    var dEarn = 0.0
+    var dClaim = 0         // alınmış günlük görevler (bit maskesi)
+
     fun toJson(): JSONObject {
         val o = JSONObject()
         o.put("v", VERSION)
@@ -43,6 +53,14 @@ class SaveData(var playerId: String, var name: String, var createdAt: Long) {
         o.put("taps", taps)
         o.put("crowns", crowns)
         o.put("seen", lastSeen)
+        o.put("tut", tut)
+        o.put("buys", buys)
+        o.put("qdone", qDone)
+        o.put("day", dayKey)
+        o.put("dtaps", dTaps)
+        o.put("dbuys", dBuys)
+        o.put("dearn", dEarn)
+        o.put("dclaim", dClaim)
         val a = JSONArray()
         for (g in gens) a.put(g)
         o.put("gens", a)
@@ -50,7 +68,7 @@ class SaveData(var playerId: String, var name: String, var createdAt: Long) {
     }
 
     companion object {
-        const val VERSION = 1
+        const val VERSION = 2
 
         fun cleanName(raw: String): String {
             val s = raw.trim().filter { it.isLetterOrDigit() || it == ' ' || it == '_' }.take(16).trim()
@@ -74,6 +92,14 @@ class SaveData(var playerId: String, var name: String, var createdAt: Long) {
             d.taps = o.optLong("taps", 0L).coerceAtLeast(0L)
             d.crowns = o.optInt("crowns", 0).coerceIn(0, 1000000)
             d.lastSeen = o.optLong("seen", 0L)
+            d.tut = o.optInt("tut", 5).coerceIn(0, 5)
+            d.buys = o.optLong("buys", 0L).coerceAtLeast(0L)
+            d.qDone = o.optLong("qdone", 0L).coerceAtLeast(0L)
+            d.dayKey = o.optInt("day", 0)
+            d.dTaps = o.optLong("dtaps", 0L).coerceAtLeast(0L)
+            d.dBuys = o.optLong("dbuys", 0L).coerceAtLeast(0L)
+            d.dEarn = fin(o.optDouble("dearn", 0.0))
+            d.dClaim = o.optInt("dclaim", 0).coerceAtLeast(0)
             val a = o.optJSONArray("gens")
             if (a != null) {
                 val n = if (a.length() < GEN_MAX) a.length() else GEN_MAX
@@ -104,6 +130,7 @@ class SaveStore(context: Context) {
 
     fun newPlayer(name: String): SaveData {
         val d = SaveData(randomId(), SaveData.cleanName(name), System.currentTimeMillis())
+        d.tut = 0
         save(d)
         return d
     }

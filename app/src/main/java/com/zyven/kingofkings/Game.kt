@@ -38,6 +38,7 @@ class GenDef(val name: String, val desc: String, val baseCost: Double, val baseI
 class RankDef(
     val name: String,
     val nextName: String,
+    val place: String,
     val bgRes: Int,
     val heroRes: Int,
     val gens: List<GenDef>,
@@ -50,16 +51,17 @@ object Ranks {
         RankDef(
             name = "Kapıcı",
             nextName = "Çöpçü",
+            place = "Apartman",
             bgRes = R.drawable.bg_apartman,
             heroRes = R.drawable.char_kapici,
             gens = listOf(
-                GenDef("Merdiveni Süpür", "Her gün aynı merdiven, aynı toz.", 15.0, 0.5),
-                GenDef("Postaları Dağıt", "Kapı kapı zarfları teslim et.", 120.0, 4.0),
-                GenDef("Çöpleri Topla", "Sabahın köründe çöp torbaları.", 1300.0, 32.0),
-                GenDef("Asansörü Boya", "Apartman biraz parlasın.", 14000.0, 240.0),
-                GenDef("Apartman Yöneticisi", "Aidatı toplayan kişi artık sensin.", 160000.0, 1800.0)
+                GenDef("Merdiveni Süpür", "Her gün aynı merdiven, aynı toz.", 30.0, 0.5),
+                GenDef("Postaları Dağıt", "Kapı kapı zarfları teslim et.", 300.0, 4.0),
+                GenDef("Çöpleri Topla", "Sabahın köründe çöp torbaları.", 3300.0, 32.0),
+                GenDef("Asansörü Boya", "Apartman biraz parlasın.", 35000.0, 240.0),
+                GenDef("Apartman Yöneticisi", "Aidatı toplayan kişi artık sensin.", 400000.0, 1800.0)
             ),
-            promoTarget = 1_000_000.0,
+            promoTarget = 2_500_000.0,
             tapName = "Daha İyi Süpürge"
         )
     )
@@ -71,7 +73,8 @@ class Game(val save: SaveData) {
         const val GROWTH = 1.15
         const val MODE_MAX = -1
         val MILESTONES = intArrayOf(25, 50, 100, 200, 400)
-        const val TAP_BASE_COST = 40.0
+        const val TAP_BASE_COST = 100.0
+        const val OFFLINE_CAP_SEC = 7200.0
         const val TAP_COST_GROWTH = 2.6
         const val TAP_MAX_LEVEL = 40
     }
@@ -111,12 +114,46 @@ class Game(val save: SaveData) {
         save.money += v
         save.runEarned += v
         save.totalEarned += v
+        save.dEarn += v
+    }
+
+    /** Görev ödülü gibi, kazanç sayılmayan para. */
+    fun grant(v: Double) {
+        save.money += v
+    }
+
+    /** Gün değiştiyse günlük görev sayaçlarını sıfırlar. */
+    fun rollDay(nowMs: Long) {
+        val off = java.util.TimeZone.getDefault().getOffset(nowMs)
+        val day = ((nowMs + off) / 86_400_000L).toInt()
+        if (save.dayKey != day) {
+            save.dayKey = day
+            save.dTaps = 0L
+            save.dBuys = 0L
+            save.dEarn = 0.0
+            save.dClaim = 0
+        }
+    }
+
+    /** Oyun kapalıyken geçen süre için kazanç (en fazla 2 saat). Kazanılan parayı döndürür. */
+    fun applyOffline(nowMs: Long): Double {
+        val seen = save.lastSeen
+        if (seen <= 0L) return 0.0
+        var s = (nowMs - seen) / 1000.0
+        if (s < 60.0) return 0.0
+        if (s > OFFLINE_CAP_SEC) s = OFFLINE_CAP_SEC
+        val inc = incomePerSec()
+        if (inc <= 0.0) return 0.0
+        val v = inc * s
+        add(v)
+        return v
     }
 
     fun tap(): Double {
         val v = tapValue()
         add(v)
         save.taps++
+        save.dTaps++
         return v
     }
 
@@ -153,6 +190,8 @@ class Game(val save: SaveData) {
         if (save.money < c) return false
         save.money -= c
         save.gens[i] += k
+        save.buys += k
+        save.dBuys += k
         return true
     }
 

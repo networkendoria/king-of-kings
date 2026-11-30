@@ -2,11 +2,11 @@ package com.zyven.kingofkings
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
@@ -22,8 +22,18 @@ class GameView(context: Context, private val game: Game) : View(context) {
     private class Floater(var x: Float, var y: Float, val text: String, var life: Float)
     private class Spark(var x: Float, var y: Float, var vx: Float, var vy: Float, var life: Float)
 
-    private val bg: Bitmap = BitmapFactory.decodeResource(resources, game.rank.bgRes)
-    private val hero: Bitmap = BitmapFactory.decodeResource(resources, game.rank.heroRes)
+    private val bg: Bitmap = Art.get(context, game.rank.bgRes)
+    private val hero: Bitmap = Art.get(context, game.rank.heroRes)
+
+    /** Öğretici çubuğu (0..1). Negatifse terfi çubuğu gösterilir. */
+    var barProgress = -1f
+    var barText = ""
+    /** Karakterin üstünde "Dokun" ipucu göster. */
+    var pointHero = false
+    /** Her dokunuşta çağrılır (ses vb. için). */
+    var onTap: ((Double) -> Unit)? = null
+    /** Etkinlik duraklatılınca oyun ilerlemesi durur. */
+    var running = true
 
     private val floaters = ArrayList<Floater>()
     private val sparks = ArrayList<Spark>()
@@ -37,6 +47,7 @@ class GameView(context: Context, private val game: Game) : View(context) {
     private val dst = RectF()
     private val heroDst = RectF()
     private val bar = RectF()
+    private val arrow = Path()
 
     private val bmpPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val shade = Paint()
@@ -86,6 +97,7 @@ class GameView(context: Context, private val game: Game) : View(context) {
         if (dt > 0.1f) dt = 0.1f
         t += dt
         squash = if (squash - dt * 6f > 0f) squash - dt * 6f else 0f
+        if (!running) return
         game.update(dt.toDouble())
 
         var i = floaters.size - 1
@@ -119,6 +131,7 @@ class GameView(context: Context, private val game: Game) : View(context) {
 
     private fun tapAt(x: Float, y: Float) {
         val v = game.tap()
+        onTap?.invoke(v)
         floaters.add(Floater(x, y - dp(20f), "+" + Fmt.money(v), 0.9f))
         for (k in 0 until 5) {
             sparks.add(
@@ -180,7 +193,7 @@ class GameView(context: Context, private val game: Game) : View(context) {
 
         text.color = gold
         text.textSize = sp(20f)
-        c.drawText(game.rank.name.uppercase() + "  ·  " + "Apartman", cx, dp(30f), text)
+        c.drawText(game.rank.name.uppercase() + "  ·  " + game.rank.place, cx, dp(30f), text)
 
         text.color = Color.WHITE
         text.textSize = sp(38f)
@@ -190,24 +203,40 @@ class GameView(context: Context, private val game: Game) : View(context) {
         text.textSize = sp(15f)
         c.drawText("+" + Fmt.rate(game.incomePerSec()) + " / sn", cx, dp(98f), text)
 
-        // terfi ilerlemesi
+        // alt çubuk: öğretici ya da terfi ilerlemesi
         val bw = w * 0.62f
         val by = dp(112f)
-        bar.set(cx - bw / 2f, by, cx + bw / 2f, by + dp(7f))
-        fill.color = Color.argb(150, 0, 0, 0)
-        c.drawRoundRect(bar, dp(4f), dp(4f), fill)
-        val p = game.promoProgress().toFloat()
+        val tut = barProgress >= 0f
+        val p = if (tut) barProgress.coerceIn(0f, 1f) else game.promoProgress().toFloat()
+        val bh = if (tut) dp(10f) else dp(7f)
+        bar.set(cx - bw / 2f, by, cx + bw / 2f, by + bh)
+        fill.color = Color.argb(170, 0, 0, 0)
+        c.drawRoundRect(bar, bh / 2f, bh / 2f, fill)
         if (p > 0f) {
-            bar.set(cx - bw / 2f, by, cx - bw / 2f + bw * p, by + dp(7f))
+            bar.set(cx - bw / 2f, by, cx - bw / 2f + bw * p, by + bh)
             fill.color = gold
-            c.drawRoundRect(bar, dp(4f), dp(4f), fill)
+            c.drawRoundRect(bar, bh / 2f, bh / 2f, fill)
         }
         text.color = cream
-        text.textSize = sp(11f)
-        c.drawText(
-            "Terfi: " + game.rank.nextName + "  %" + (p * 100f).toInt(),
-            cx, by + dp(22f), text
-        )
+        text.textSize = sp(if (tut) 12f else 11f)
+        text.typeface = Typeface.DEFAULT_BOLD
+        val lab = if (tut) barText else "Terfi: " + game.rank.nextName + "  %" + (p * 100f).toInt()
+        c.drawText(lab, cx, by + bh + dp(16f), text)
+
+        // "Dokun" ipucu
+        if (pointHero) {
+            val hy = heroDst.top + bob - dp(14f) + sin(t * 5f) * dp(5f)
+            text.color = Color.WHITE
+            text.textSize = sp(20f)
+            c.drawText("Karaktere dokun!", cx, hy - dp(18f), text)
+            arrow.reset()
+            arrow.moveTo(cx - dp(12f), hy - dp(8f))
+            arrow.lineTo(cx + dp(12f), hy - dp(8f))
+            arrow.lineTo(cx, hy + dp(8f))
+            arrow.close()
+            fill.color = gold
+            c.drawPath(arrow, fill)
+        }
 
         // uçan sayılar
         text.textSize = sp(22f)

@@ -11,11 +11,25 @@ android {
         applicationId = "com.zyven.kingofkings"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        // Her GitHub derlemesinde numara artar; Android bunu "güncelleme" olarak görür.
+        versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
+        versionName = "0.2.0"
+    }
+
+    signingConfigs {
+        // Sabit imza: tüm sürümler aynı anahtarla imzalanır, böylece üstüne kurulunca ilerleme silinmez.
+        create("kk") {
+            storeFile = file("kk-signing.jks")
+            storePassword = "kingofkings"
+            keyAlias = "kk"
+            keyPassword = "kingofkings"
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("kk")
+        }
         release {
             isMinifyEnabled = false
         }
