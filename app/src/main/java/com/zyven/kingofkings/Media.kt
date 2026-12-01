@@ -14,7 +14,9 @@ object Art {
         R.drawable.logo,
         R.drawable.bg_sokak,
         R.drawable.bg_apartman,
-        R.drawable.char_kapici
+        R.drawable.char_kapici,
+        R.drawable.char_copcu,
+        R.drawable.prop_karton
     )
 
     fun get(ctx: Context, id: Int): Bitmap {

@@ -43,7 +43,10 @@ class RankDef(
     val heroRes: Int,
     val gens: List<GenDef>,
     val promoTarget: Double,
-    val tapName: String
+    val tapName: String,
+    val lines: List<String>,
+    val promoStory: String,
+    val arrival: String
 )
 
 object Ranks {
@@ -62,7 +65,41 @@ object Ranks {
                 GenDef("Apartman Yöneticisi", "Aidatı toplayan kişi artık sensin.", 400000.0, 1800.0)
             ),
             promoTarget = 2_500_000.0,
-            tapName = "Daha İyi Süpürge"
+            tapName = "Daha İyi Süpürge",
+            lines = listOf(
+                "Merdivenler tertemiz!",
+                "Yönetici bugün neşeli.",
+                "Posta kutuları dolmuş...",
+                "Bir gün bu apartmanın sahibi olurum.",
+                "Süpürge elimden hiç düşmüyor."
+            ),
+            promoStory = "Apartman yöneticisi seni çağırdı: \"Aferin sana! Ama bu apartman artık sana dar. Sokağa çık, mahalleye hizmet et.\"",
+            arrival = "Apartman yöneticisine veda ettin."
+        ),
+        RankDef(
+            name = "Çöpçü",
+            nextName = "Pazar Esnafı",
+            place = "Sokak",
+            bgRes = R.drawable.bg_sokak,
+            heroRes = R.drawable.char_copcu,
+            gens = listOf(
+                GenDef("Kutuları Karıştır", "Bir şişe, bir kutu... her şey para eder.", 40.0, 0.7),
+                GenDef("Kâğıt Topla", "Eski gazete, karton, kâğıt.", 400.0, 6.0),
+                GenDef("Şişe Biriktir", "Depozitolu şişeler köşede bekliyor.", 4500.0, 50.0),
+                GenDef("Hurdacıyla Anlaş", "Topladığını kilo hesabıyla sat.", 50000.0, 380.0),
+                GenDef("Mahalle Çöp Rotası", "Bütün sokaklar senin rotan.", 550000.0, 2800.0)
+            ),
+            promoTarget = 6_000_000.0,
+            tapName = "Daha Büyük Çuval",
+            lines = listOf(
+                "Bu sokak bana emanet.",
+                "Kutuda neler var bakalım...",
+                "Karton bulursam kıymetli.",
+                "Herkes çöpe bakar, ben fırsata.",
+                "Bir gün kral olacağım!"
+            ),
+            promoStory = "Pazar yerinin esnafları seni tanıyor artık: \"Sen çalışkan birisin. Gel, tezgâh aç!\"",
+            arrival = "Sokaklar artık senin. Çöpün arasında fırsat var!"
         )
     )
 }
@@ -93,7 +130,7 @@ class Game(val save: SaveData) {
         return -1
     }
 
-    private fun globalMult(): Double = 1.0 + save.crowns * 0.05
+    private fun globalMult(): Double = (1.0 + save.crowns * 0.05) * (1.0 + 0.25 * save.rank)
 
     fun perUnit(i: Int): Double {
         val def = rank.gens[i]
@@ -205,6 +242,26 @@ class Game(val save: SaveData) {
         if (save.money < c) return false
         save.money -= c
         save.tapLevel++
+        return true
+    }
+
+    /** Bahşiş gibi kazanç sayılan anlık para. */
+    fun bonus(v: Double) {
+        add(v)
+    }
+
+    fun hasNextRank(): Boolean = save.rank + 1 < Ranks.list.size
+
+    fun canPromote(): Boolean = hasNextRank() && save.runEarned >= rank.promoTarget
+
+    /** Yeni rütbeye geçer: işler ve süpürge sıfırlanır, kalıcı +%25 bonus kazanılır. */
+    fun promote(): Boolean {
+        if (!canPromote()) return false
+        save.rank++
+        for (i in save.gens.indices) save.gens[i] = 0
+        save.tapLevel = 0
+        save.runEarned = 0.0
+        save.money = rank.gens[0].baseCost
         return true
     }
 

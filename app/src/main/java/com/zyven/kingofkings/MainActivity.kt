@@ -17,8 +17,10 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.Editable
 import android.text.InputFilter
 import android.text.InputType
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -30,6 +32,55 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+
+private val BAD_WORDS = setOf(
+    "amk", "aq", "oç", "orospu", "piç", "siktir", "sikik", "yarrak", "amına",
+    "ibne", "pezevenk", "sürtük", "puşt"
+)
+
+private fun trLower(s: String): String = s.lowercase(java.util.Locale.forLanguageTag("tr-TR"))
+
+/** Kartona yazılan metinde küfür var mı? */
+private fun badText(raw: String): Boolean {
+    val low = trLower(raw)
+    for (t in low.split(Regex("[^\\p{L}]+"))) {
+        if (t.isNotEmpty() && BAD_WORDS.contains(t)) return true
+    }
+    val squashed = low.replace(Regex("[^\\p{L}]"), "")
+    for (w in arrayOf("orospu", "siktir", "yarrak", "pezevenk", "amına")) {
+        if (squashed.contains(w)) return true
+    }
+    return false
+}
+
+/** Karton yazısının geçenleri ikna etme puanı (0..1): kısa, net, kibar ve somut yazılar iyi. */
+private fun signScore(raw: String): Float {
+    val s = raw.trim()
+    var sc = 0.4f
+    val n = s.length
+    sc += if (n in 8..26) 0.2f else if (n < 8) 0f else -0.05f
+    val low = trLower(s)
+    var good = 0
+    for (w in arrayOf("lütfen", "teşekkür", "allah", "sağ ol", "rica")) if (low.contains(w)) good++
+    sc += 0.12f * minOf(good, 2)
+    var need = 0
+    for (w in arrayOf("aç", "simit", "ekmek", "çorba", "çay", "okul", "kitap", "yardım", "otobüs", "bilet", "ilaç")) {
+        if (low.contains(w)) need++
+    }
+    sc += 0.12f * minOf(need, 3)
+    var letters = 0
+    var upper = 0
+    for (ch in s) {
+        if (ch.isLetter()) {
+            letters++
+            if (ch.isUpperCase()) upper++
+        }
+    }
+    if (letters > 6 && upper.toFloat() / letters > 0.6f) sc -= 0.2f
+    if (Regex("(.)\\1{3,}").containsMatchIn(s)) sc -= 0.2f
+    if (letters == 0) sc -= 0.3f
+    return if (sc < 0f) 0f else if (sc > 1f) 1f else sc
+}
 
 private val NAME_RE = Regex("^[\\p{L}\\p{N} _]{3,16}$")
 private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
@@ -92,6 +143,14 @@ class MainActivity : Activity() {
     private var notifBtn: UiButton? = null
     private var musicBtn: UiButton? = null
     private var lastStep = -1
+    private var promoBtn: UiButton? = null
+    private var promoNote: TextView? = null
+    private var promoNotified = false
+    private var kartonCard: LinearLayout? = null
+    private var kartonBtn: UiButton? = null
+    private var kartonSub: TextView? = null
+    private var kartonTick: Runnable? = null
+    private var kartonRunning = false
     private var coach: CoachView? = null
     private var gameRoot: View? = null
     private var updateChecked = false
@@ -590,6 +649,7 @@ class MainActivity : Activity() {
         buyMode = 1
         tab = 0
         lastStep = -1
+        promoNotified = false
         showGame(g)
         gv?.running = true
         startLoops()
@@ -611,6 +671,234 @@ class MainActivity : Activity() {
             updateChecked = true
             ui.postDelayed({ checkUpdate(false) }, 4000)
         }
+    }
+
+    // ---------- terfi ----------
+
+    private fun onPromoClick() {
+        val g = game ?: return
+        if (!g.canPromote()) {
+            overlay.toast(
+                if (!g.hasNextRank()) "Sonraki rütbe yakında geliyor"
+                else "Terfi için ₺" + Fmt.money(g.rank.promoTarget) + " kazanman gerekiyor"
+            )
+            return
+        }
+        overlay.modal(
+            "Terfi zamanı!",
+            g.rank.promoStory + "\n\nTerfi olunca işlerin ve süpürgen sıfırlanır; karşılığında kalıcı +%25 kazanç bonusu alırsın.",
+            Overlay.Btn("Terfi et") { doPromote() },
+            Overlay.Btn("Henüz değil")
+        )
+    }
+
+    private fun doPromote() {
+        val g = game ?: return
+        if (!g.promote()) return
+        saveNow()
+        Sfx.play(Sfx.QUEST, 0.7f, 1f)
+        val s = g.save
+        startGame(s, false)
+        val r = game?.rank ?: return
+        overlay.modal(
+            "Yeni rütbe: " + r.name,
+            r.arrival + "\n\nKalıcı kazanç bonusun: +%" + (25 * s.rank) + ". İşlerin sıfırlandı ama yeni bir dünya seni bekliyor.",
+            Overlay.Btn("Başla")
+        )
+    }
+
+    // ---------- karton ----------
+
+    private fun cooldownLeft(): Long = settings.getLong("karton_next", 0L) - System.currentTimeMillis()
+
+    private fun signView(boxW: Int, text: String): FrameLayout {
+        val box = FrameLayout(this)
+        val img = ImageView(this)
+        img.setImageBitmap(Art.get(this, R.drawable.prop_karton))
+        img.adjustViewBounds = true
+        img.scaleType = ImageView.ScaleType.FIT_CENTER
+        box.addView(img, FrameLayout.LayoutParams(MATCH, WRAP))
+        val tv = TextView(this)
+        tv.tag = "sign"
+        tv.gravity = Gravity.CENTER
+        tv.typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+        tv.setTextColor(Color.parseColor("#2B1A0B"))
+        tv.rotation = -2f
+        tv.setPadding((boxW * 0.16f).toInt(), (boxW * 0.26f).toInt(), (boxW * 0.12f).toInt(), (boxW * 0.30f).toInt())
+        box.addView(tv, FrameLayout.LayoutParams(MATCH, MATCH))
+        setSignText(tv, text)
+        return box
+    }
+
+    private fun setSignText(tv: TextView, text: String) {
+        if (text.isEmpty()) {
+            tv.text = "Buraya yaz..."
+            tv.alpha = 0.4f
+            tv.textSize = 20f
+        } else {
+            tv.text = text
+            tv.alpha = 1f
+            tv.textSize = if (text.length <= 12) 26f else if (text.length <= 20) 21f else 17f
+        }
+    }
+
+    private fun showCardboard() {
+        val g = game ?: return
+        val saved = gameRoot ?: return
+        back = {
+            setScreen(saved)
+            back = null
+            true
+        }
+        val (f, col) = backdropPage()
+        col.addView(label("Karton Levha", 26f, Pal.GOLD, true), lp())
+        col.addView(label("Kartona bir şey yaz. Geçenler okuyup yardım edebilir.", 14f, Pal.SUB, false), lp(4))
+
+        val boxW = (resources.displayMetrics.widthPixels * 0.84f).toInt()
+        val box = signView(boxW, "")
+        val signTv = box.findViewWithTag<TextView>("sign")
+        col.addView(box, lp(10, boxW))
+
+        val et = styledInput("Kartona ne yazmak istersin?")
+        et.filters = arrayOf<InputFilter>(InputFilter.LengthFilter(30))
+        et.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        et.setSingleLine(true)
+        et.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                setSignText(signTv, s?.toString() ?: "")
+            }
+        })
+        col.addView(et, lp(10))
+
+        val ideas = arrayOf("Lütfen yardım edin", "Aç değilim, simit parası yeter", "Okul için kitap lazım")
+        for (idea in ideas) {
+            val b = UiButton(this, idea, FrameStyle.SLATE)
+            b.textSize = 12f
+            b.setPadding(dp(8), dp(5), dp(8), dp(9))
+            b.setOnClickListener { et.setText(idea) }
+            col.addView(b, lp(6))
+        }
+
+        val err = label("", 13f, Pal.RED, false)
+        col.addView(err, lp(6))
+
+        val go = UiButton(this, "Kartonu göster", FrameStyle.GOLD)
+        go.setOnClickListener {
+            val raw = et.text.toString().trim()
+            if (raw.length < 3) {
+                err.text = "En az 3 harf yaz."
+            } else if (badText(raw)) {
+                err.text = "Bu kelime kartonda olmaz. Başka bir şey yaz."
+            } else {
+                startCardScene(g, raw, saved)
+            }
+        }
+        col.addView(go, lp(8))
+
+        val bk = UiButton(this, "Geri", FrameStyle.SLATE)
+        bk.setOnClickListener {
+            setScreen(saved)
+            back = null
+        }
+        col.addView(bk, lp(8))
+        setScreen(f)
+    }
+
+    private fun startCardScene(g: Game, text: String, saved: View) {
+        settings.edit().putLong("karton_next", System.currentTimeMillis() + 5L * 60_000L).apply()
+        val p = 0.2f + 0.6f * signScore(text)
+        val chance = if (p < 0.15f) 0.15f else if (p > 0.85f) 0.85f else p
+        val base = maxOf(8.0, g.incomePerSec() * 6.0 + g.tapValue() * 8.0)
+
+        val (f, col) = backdropPage()
+        col.addView(label("Karton açık", 24f, Pal.GOLD, true), lp())
+        col.addView(label("Geçenler okuyor...", 14f, Pal.SUB, false), lp(2))
+        val boxW = (resources.displayMetrics.widthPixels * 0.78f).toInt()
+        col.addView(signView(boxW, text), lp(8, boxW))
+        val bar = BarView(this)
+        col.addView(bar, LinearLayout.LayoutParams(boxW, dp(10)).also { it.topMargin = dp(8) })
+        val totalLabel = label("Toplanan: ₺0", 16f, Pal.GREEN, true)
+        col.addView(totalLabel, lp(8))
+        val log = LinearLayout(this)
+        log.orientation = LinearLayout.VERTICAL
+        col.addView(log, LinearLayout.LayoutParams(boxW, WRAP).also { it.topMargin = dp(6) })
+        setScreen(f)
+
+        val who = arrayOf("Bir teyze", "Genç bir kız", "Takım elbiseli bir amca", "Okul çıkışı bir çocuk", "Bir esnaf", "Yaşlı bir amca", "Bir öğrenci")
+        val giveLines = arrayOf(
+            "Al evladım, Allah kolaylık versin.",
+            "Hadi sana bir simit parası.",
+            "Kendine dikkat et.",
+            "Bir zamanlar ben de böyleydim.",
+            "Yazın güzelmiş, al bakalım."
+        )
+        val skipLines = arrayOf("telefonuna bakıp geçti.", "acele ediyordu.", "başını çevirdi.", "okudu ama durmadı.")
+        val rng = java.util.Random()
+        val ticks = 17
+        var n = 0
+        var total = 0.0
+        var count = 0
+        kartonRunning = true
+
+        fun addLog(msg: String, good: Boolean) {
+            val tv = label(msg, 13f, if (good) Color.parseColor("#FFE9B0") else Pal.SUB, good)
+            log.addView(tv, 0, lp(3))
+            while (log.childCount > 5) log.removeViewAt(log.childCount - 1)
+        }
+
+        back = {
+            kartonRunning = false
+            val t = kartonTick
+            if (t != null) ui.removeCallbacks(t)
+            setScreen(saved)
+            back = null
+            true
+        }
+
+        val tick = object : Runnable {
+            override fun run() {
+                if (!kartonRunning) return
+                n++
+                bar.progress = n.toFloat() / ticks.toFloat()
+                if (rng.nextFloat() < 0.7f) {
+                    val w = who[rng.nextInt(who.size)]
+                    if (rng.nextFloat() < chance) {
+                        val amount = base * (0.6 + rng.nextDouble() * 0.8)
+                        g.bonus(amount)
+                        total += amount
+                        count++
+                        Sfx.play(Sfx.COIN, 0.6f, 0.95f + rng.nextFloat() * 0.2f)
+                        addLog(w + " ₺" + Fmt.money(amount) + " verdi: \"" + giveLines[rng.nextInt(giveLines.size)] + "\"", true)
+                        totalLabel.text = "Toplanan: ₺" + Fmt.money(total)
+                    } else if (rng.nextFloat() < 0.6f) {
+                        addLog(w + " " + skipLines[rng.nextInt(skipLines.size)], false)
+                    }
+                }
+                if (n >= ticks) {
+                    kartonRunning = false
+                    saveNow()
+                    val msg = if (count == 0) {
+                        "Bu sefer kimse durmadı. Yazını değiştirip tekrar deneyebilirsin."
+                    } else {
+                        count.toString() + " kişi yardım etti. Toplam ₺" + Fmt.money(total) + " kazandın.\n\nKısa, net ve kibar yazılar daha çok işe yarar."
+                    }
+                    overlay.modal(
+                        if (count == 0) "Kimse bakmadı" else "Karton işe yaradı!",
+                        msg,
+                        Overlay.Btn("Tamam") {
+                            setScreen(saved)
+                            back = null
+                        }
+                    )
+                } else {
+                    ui.postDelayed(this, 700)
+                }
+            }
+        }
+        kartonTick = tick
+        ui.postDelayed(tick, 700)
     }
 
     // ---------- güncelleme ----------
@@ -725,6 +1013,10 @@ class MainActivity : Activity() {
             Sfx.play(Sfx.TAP, 0.45f, 0.92f + (System.nanoTime() % 17L) / 100f)
         }
         gv = view
+        view.onBonus = { _ ->
+            Sfx.play(Sfx.COIN, 0.6f, 1.1f)
+            saveNow()
+        }
         col.addView(view, LinearLayout.LayoutParams(MATCH, 0, 1f))
 
         val hint = TextView(this)
@@ -945,10 +1237,43 @@ class MainActivity : Activity() {
         promo.addView(pt, lp(3))
         val pb = BarView(this)
         promo.addView(pb, LinearLayout.LayoutParams(MATCH, dp(10)).also { it.topMargin = dp(8) })
-        promo.addView(label("Terfi sistemi yakında geliyor.", 11f, Color.parseColor("#F3DDB8"), false), lp(8))
+        val pn = label("", 11f, Color.parseColor("#F3DDB8"), false)
+        promo.addView(pn, lp(8))
+        val pbtn = UiButton(this, "Terfi et", FrameStyle.DISABLED)
+        pbtn.textSize = 15f
+        pbtn.setOnClickListener { onPromoClick() }
+        promo.addView(pbtn, lp(8))
         promoText = pt
         promoBar = pb
+        promoNote = pn
+        promoBtn = pbtn
         col.addView(promo, LinearLayout.LayoutParams(MATCH, WRAP))
+
+        val kc = cardBox(FrameStyle.BRONZE_CARD)
+        val kmid = vcol()
+        kmid.addView(label("Karton Levha (demo)", 16f, Pal.TEXT, true), LinearLayout.LayoutParams(WRAP, WRAP))
+        val ksub = label("Kartona bir şey yaz, geçenler yardım etsin.", 12f, Color.parseColor("#F3DDB8"), false)
+        kmid.addView(ksub, lp(3))
+        val klp = LinearLayout.LayoutParams(0, WRAP, 1f)
+        klp.setMargins(0, 0, dp(8), 0)
+        kc.addView(kmid, klp)
+        val kb = UiButton(this, "Yaz", FrameStyle.GOOD)
+        kb.textSize = 13f
+        kb.setPadding(dp(14), dp(6), dp(14), dp(10))
+        kb.setOnClickListener {
+            if (cooldownLeft() > 0L) {
+                overlay.toast("Karton biraz dinlensin: " + (cooldownLeft() / 1000L + 1L) + " sn")
+            } else {
+                showCardboard()
+            }
+        }
+        kc.addView(kb, LinearLayout.LayoutParams(WRAP, WRAP))
+        kartonCard = kc
+        kartonBtn = kb
+        kartonSub = ksub
+        val kclp = LinearLayout.LayoutParams(MATCH, WRAP)
+        kclp.topMargin = dp(8)
+        col.addView(kc, kclp)
         return pageScroll(col)
     }
 
@@ -1158,6 +1483,13 @@ class MainActivity : Activity() {
         }
         val step = s.tut
 
+        view.bonusEnabled = step >= 5
+        if (step >= 5 && g.canPromote() && !promoNotified) {
+            promoNotified = true
+            Sfx.play(Sfx.QUEST, 0.6f, 1f)
+            overlay.toast("Terfi hazır! Güçlen sekmesine bak")
+        }
+
         // üst çubuk
         if (step == 0) {
             view.barProgress = (s.money / firstCost).toFloat()
@@ -1255,6 +1587,36 @@ class MainActivity : Activity() {
             tb.applyStyle(if (s.money >= g.tapUpgradeCost()) FrameStyle.GOOD else FrameStyle.DISABLED)
         }
         pulse(tb, step == 3 && tab == 1)
+        val pbtn = promoBtn
+        val pnote = promoNote
+        if (pbtn != null && pnote != null) {
+            if (g.canPromote()) {
+                pbtn.applyStyle(FrameStyle.GOLD)
+                setT(pbtn, "Terfi et")
+                setT(pnote, "Hazırsın! " + g.rank.nextName + " olmak için dokun.")
+            } else if (!g.hasNextRank()) {
+                pbtn.applyStyle(FrameStyle.DISABLED)
+                setT(pbtn, "Yakında")
+                setT(pnote, "Sonraki rütbe yakında geliyor.")
+            } else {
+                pbtn.applyStyle(FrameStyle.DISABLED)
+                setT(pbtn, "Terfi et")
+                setT(pnote, "Terfi için ₺" + Fmt.money(g.rank.promoTarget) + " kazan.")
+            }
+        }
+        val kc = kartonCard
+        if (kc != null) kc.visibility = if (step >= 5) View.VISIBLE else View.GONE
+        val kb = kartonBtn
+        if (kb != null) {
+            val left = cooldownLeft()
+            if (left > 0L) {
+                setT(kb, "Bekle\n" + (left / 60000L) + ":" + String.format(java.util.Locale.US, "%02d", (left / 1000L) % 60L))
+                kb.applyStyle(FrameStyle.DISABLED)
+            } else {
+                setT(kb, "Yaz")
+                kb.applyStyle(FrameStyle.GOOD)
+            }
+        }
         val p = g.promoProgress().toFloat()
         promoBar?.progress = p
         val pt = promoText

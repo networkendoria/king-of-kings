@@ -35,6 +35,19 @@ class GameView(context: Context, private val game: Game) : View(context) {
     /** Etkinlik duraklatılınca oyun ilerlemesi durur. */
     var running = true
 
+    /** Öğretici bitince altın bahşiş olayı açılır. */
+    var bonusEnabled = false
+    var onBonus: ((Double) -> Unit)? = null
+
+    private var speech: String? = null
+    private var speechLeft = 0f
+    private var nextSpeech = 6f
+    private var bonusLife = 0f
+    private var bonusX = 0f
+    private var bonusY = 0f
+    private var nextBonus = 30f
+    private val bubbleRect = RectF()
+
     /** Karakterin ekrandaki alanı (bu görünümün koordinatlarında). */
     fun heroBounds(out: RectF) {
         out.set(heroDst)
@@ -105,6 +118,35 @@ class GameView(context: Context, private val game: Game) : View(context) {
         if (!running) return
         game.update(dt.toDouble())
 
+        // karakter konuşması
+        if (speechLeft > 0f) {
+            speechLeft -= dt
+            if (speechLeft <= 0f) speech = null
+        } else if (!pointHero && barProgress < 0f) {
+            nextSpeech -= dt
+            if (nextSpeech <= 0f) {
+                val ls = game.rank.lines
+                if (ls.isNotEmpty()) {
+                    speech = ls[rng.nextInt(ls.size)]
+                    speechLeft = 4f
+                }
+                nextSpeech = 12f + rng.nextFloat() * 10f
+            }
+        }
+
+        // altın bahşiş
+        if (bonusLife > 0f) {
+            bonusLife -= dt
+        } else if (bonusEnabled) {
+            nextBonus -= dt
+            if (nextBonus <= 0f && width > 0) {
+                bonusX = width * (0.18f + rng.nextFloat() * 0.64f)
+                bonusY = height * (0.34f + rng.nextFloat() * 0.26f)
+                bonusLife = 7f
+                nextBonus = 35f + rng.nextFloat() * 35f
+            }
+        }
+
         var i = floaters.size - 1
         while (i >= 0) {
             val f = floaters[i]
@@ -135,6 +177,29 @@ class GameView(context: Context, private val game: Game) : View(context) {
     }
 
     private fun tapAt(x: Float, y: Float) {
+        if (bonusLife > 0f) {
+            val dx = x - bonusX
+            val dy = y - bonusY
+            val rr = dp(48f)
+            if (dx * dx + dy * dy <= rr * rr) {
+                val b = maxOf(25.0, game.incomePerSec() * 45.0) * (0.8 + rng.nextDouble() * 0.4)
+                game.bonus(b)
+                bonusLife = 0f
+                onBonus?.invoke(b)
+                floaters.add(Floater(bonusX, bonusY - dp(20f), "Bahşiş +" + Fmt.money(b), 1.4f))
+                for (k in 0 until 12) {
+                    sparks.add(
+                        Spark(
+                            bonusX, bonusY,
+                            (rng.nextFloat() - 0.5f) * dp(420f),
+                            -rng.nextFloat() * dp(360f),
+                            0.6f
+                        )
+                    )
+                }
+                return
+            }
+        }
         val v = game.tap()
         onTap?.invoke(v)
         floaters.add(Floater(x, y - dp(20f), "+" + Fmt.money(v), 0.9f))
@@ -191,6 +256,49 @@ class GameView(context: Context, private val game: Game) : View(context) {
         }
         fill.alpha = 255
 
+        // konuşma balonu
+        val sp0 = speech
+        if (sp0 != null) {
+            val a = if (speechLeft < 0.5f) speechLeft / 0.5f else 1f
+            text.textAlign = Paint.Align.CENTER
+            text.typeface = Typeface.DEFAULT_BOLD
+            text.textSize = sp(14f)
+            val tw = text.measureText(sp0)
+            val bw0 = tw + dp(28f)
+            var left = cx - bw0 / 2f
+            if (left < dp(8f)) left = dp(8f)
+            if (left + bw0 > w - dp(8f)) left = w - dp(8f) - bw0
+            val top = heroDst.top + bob - dp(54f)
+            bubbleRect.set(left, top, left + bw0, top + dp(38f))
+            fill.color = Color.argb((235 * a).toInt(), 255, 248, 232)
+            c.drawRoundRect(bubbleRect, dp(12f), dp(12f), fill)
+            arrow.reset()
+            arrow.moveTo(cx - dp(8f), top + dp(37f))
+            arrow.lineTo(cx + dp(8f), top + dp(37f))
+            arrow.lineTo(cx, top + dp(48f))
+            arrow.close()
+            c.drawPath(arrow, fill)
+            text.color = Color.argb((255 * a).toInt(), 58, 36, 16)
+            c.drawText(sp0, left + bw0 / 2f, top + dp(24f), text)
+            fill.alpha = 255
+        }
+
+        // altın bahşiş
+        if (bonusLife > 0f) {
+            val a = if (bonusLife < 1.5f) bonusLife / 1.5f else 1f
+            val r = dp(26f) + sin(t * 6f) * dp(3f)
+            fill.color = Color.argb((90 * a).toInt(), 255, 214, 110)
+            c.drawCircle(bonusX, bonusY, r + dp(14f), fill)
+            fill.color = Color.argb((255 * a).toInt(), 242, 182, 50)
+            c.drawCircle(bonusX, bonusY, r, fill)
+            text.textAlign = Paint.Align.CENTER
+            text.typeface = Typeface.DEFAULT_BOLD
+            text.textSize = sp(24f)
+            text.color = Color.argb((255 * a).toInt(), 110, 66, 8)
+            c.drawText("₺", bonusX, bonusY + dp(9f), text)
+            fill.alpha = 255
+        }
+
         // bilgi çubuğu
         text.textAlign = Paint.Align.CENTER
         text.typeface = Typeface.DEFAULT_BOLD
@@ -225,7 +333,10 @@ class GameView(context: Context, private val game: Game) : View(context) {
         text.color = cream
         text.textSize = sp(if (tut) 12f else 11f)
         text.typeface = Typeface.DEFAULT_BOLD
-        val lab = if (tut) barText else "Terfi: " + game.rank.nextName + "  %" + (p * 100f).toInt()
+        val lab = if (tut) barText
+        else if (game.canPromote()) "Terfi hazır: Güçlen sekmesine dokun!"
+        else if (!game.hasNextRank()) "Sonraki rütbe yakında"
+        else "Terfi: " + game.rank.nextName + "  %" + (p * 100f).toInt()
         c.drawText(lab, cx, by + bh + dp(16f), text)
 
         // "Dokun" ipucu
