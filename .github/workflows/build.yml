@@ -54,7 +54,7 @@ jobs:
           gh release create dev-latest KingOfKings.apk \
             --prerelease \
             --title "Son derleme" \
-            --notes "Otomatik derleme. Commit: ${GITHUB_SHA}"
+            --notes "Otomatik derleme. build=${GITHUB_RUN_NUMBER} commit=${GITHUB_SHA}"
 
       - name: Publish build log and APK (ci-logs branch)
         if: always()

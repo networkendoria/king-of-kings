@@ -35,6 +35,11 @@ class GameView(context: Context, private val game: Game) : View(context) {
     /** Etkinlik duraklatılınca oyun ilerlemesi durur. */
     var running = true
 
+    /** Karakterin ekrandaki alanı (bu görünümün koordinatlarında). */
+    fun heroBounds(out: RectF) {
+        out.set(heroDst)
+    }
+
     private val floaters = ArrayList<Floater>()
     private val sparks = ArrayList<Spark>()
     private val rng = java.util.Random()

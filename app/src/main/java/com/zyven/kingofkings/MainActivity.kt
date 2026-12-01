@@ -5,9 +5,12 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Color
+import android.graphics.RectF
 import android.graphics.Typeface
+import android.net.Uri
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
@@ -87,6 +90,10 @@ class MainActivity : Activity() {
     private var soundBtn: UiButton? = null
     private var notifBtn: UiButton? = null
     private var lastStep = -1
+    private var coach: CoachView? = null
+    private var gameRoot: View? = null
+    private var updateChecked = false
+    private val rectTmp = RectF()
 
     private val tabStyles = arrayOf(FrameStyle.WINE, FrameStyle.BRONZE, FrameStyle.PARCH, FrameStyle.SLATE)
     private val tabNames = arrayOf("İşler", "Güçlen", "Görevler", "Menü")
@@ -136,6 +143,9 @@ class MainActivity : Activity() {
         root.addView(screen, FrameLayout.LayoutParams(MATCH, MATCH))
         val ov = FrameLayout(this)
         root.addView(ov, FrameLayout.LayoutParams(MATCH, MATCH))
+        val cv = CoachView(this)
+        ov.addView(cv, FrameLayout.LayoutParams(MATCH, MATCH))
+        coach = cv
         overlay = Overlay(this, ov)
         setContentView(root)
 
@@ -149,13 +159,13 @@ class MainActivity : Activity() {
         stopLoops()
         val g = game
         if (g != null && g.save.tut >= 5 && notifOn && g.incomePerSec() > 0.0) {
-            Reminder.schedule(this, (Game.OFFLINE_CAP_SEC * 1000.0).toLong())
+            Reminder.scheduleAll(this)
         }
     }
 
     override fun onResume() {
         super.onResume()
-        Reminder.cancel(this)
+        Reminder.cancelAll(this)
         val g = game
         if (g != null) {
             applyOffline()
@@ -568,9 +578,116 @@ class MainActivity : Activity() {
         gv?.running = true
         startLoops()
         if (offline) applyOffline()
+        if (s.tut == 0) {
+            ui.postDelayed({
+                overlay.modal(
+                    "Yeni kapıcı!",
+                    "Merhaba " + s.name + "! Bu apartmanın yeni kapıcısısın. Süpürgeni al, işe başla.\n\n" +
+                        "Hedefin: Kralın Kralı olmak. Yolun uzun, ama her büyük yol bir dokunuşla başlar.",
+                    Overlay.Btn("Başlayalım")
+                )
+            }, 500)
+        }
         if (s.tut >= 5 && !settings.getBoolean("asked_notif", false)) {
             ui.postDelayed({ askNotif() }, 1800)
         }
+        if (s.tut >= 5 && !updateChecked) {
+            updateChecked = true
+            ui.postDelayed({ checkUpdate(false) }, 4000)
+        }
+    }
+
+    // ---------- güncelleme ----------
+
+    @Suppress("DEPRECATION")
+    private fun versionCodeNow(): Int {
+        return try {
+            packageManager.getPackageInfo(packageName, 0).versionCode
+        } catch (e: Exception) {
+            0
+        }
+    }
+
+    private fun checkUpdate(manual: Boolean) {
+        Thread {
+            val latest = Updater.latestBuild()
+            runOnUiThread {
+                val cur = versionCodeNow() - 100
+                if (latest != null && latest > cur) {
+                    overlay.modal(
+                        "Yeni sürüm hazır!",
+                        "Oyunun yeni bir sürümü yayınlandı. İndir'e dokun, inen dosyayı aç ve Güncelle de. İlerlemen silinmez.",
+                        Overlay.Btn("İndir") {
+                            try {
+                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Updater.APK)))
+                            } catch (e: Exception) {
+                                overlay.toast("Tarayıcı açılamadı")
+                            }
+                        },
+                        Overlay.Btn("Sonra")
+                    )
+                } else if (manual) {
+                    overlay.toast(if (latest == null) "Güncelleme kontrol edilemedi" else "Oyun güncel")
+                }
+            }
+        }.start()
+    }
+
+    // ---------- öğretici perdesi ----------
+
+    private fun rectOf(v: View?, out: RectF): Boolean {
+        val c = coach ?: return false
+        if (v == null || !v.isShown || v.width <= 0 || v.height <= 0) return false
+        val a = IntArray(2)
+        val b = IntArray(2)
+        v.getLocationOnScreen(a)
+        c.getLocationOnScreen(b)
+        out.set(
+            (a[0] - b[0]).toFloat(), (a[1] - b[1]).toFloat(),
+            (a[0] - b[0] + v.width).toFloat(), (a[1] - b[1] + v.height).toFloat()
+        )
+        return true
+    }
+
+    private fun updateCoach(step: Int) {
+        val c = coach ?: return
+        var ok = false
+        var msg = ""
+        when (step) {
+            0 -> {
+                val v = gv
+                if (v != null && rectOf(v, rectTmp)) {
+                    val hb = RectF()
+                    v.heroBounds(hb)
+                    rectTmp.set(rectTmp.left + hb.left, rectTmp.top + hb.top, rectTmp.left + hb.right, rectTmp.top + hb.bottom)
+                    ok = true
+                    msg = "Karaktere dokun!\nHer dokunuş para kazandırır."
+                }
+            }
+            1 -> if (jobRows.isNotEmpty() && tab == 0 && rectOf(jobRows[0].btn, rectTmp)) {
+                ok = true
+                msg = "İlk işini satın al!\nÇalışanın sen yokken de kazanır."
+            }
+            3 -> if (tab != 1) {
+                if (rectOf(tabViews[1], rectTmp)) {
+                    ok = true
+                    msg = "Yeni bölüm açıldı: Güçlen.\nBuraya dokun."
+                }
+            } else if (rectOf(tapBtn, rectTmp)) {
+                ok = true
+                msg = "Süpürgeni yükselt!\nHer dokunuş daha çok kazandırır."
+            }
+            4 -> if (tab != 2) {
+                if (rectOf(tabViews[2], rectTmp)) {
+                    ok = true
+                    msg = "Görevler açıldı!\nBuraya dokun."
+                }
+            } else if (claimBtns.isNotEmpty() && rectOf(claimBtns[0], rectTmp)) {
+                ok = true
+                msg = "İlk görevini tamamladın!\nÖdülünü al."
+            }
+        }
+        c.show(if (ok) rectTmp else null, msg)
     }
 
     private fun showGame(g: Game) {
@@ -632,6 +749,7 @@ class MainActivity : Activity() {
         col.addView(bar, LinearLayout.LayoutParams(MATCH, WRAP))
         tabBar = bar
 
+        gameRoot = col
         setScreen(col)
         showTab(0)
         refresh()
@@ -932,6 +1050,10 @@ class MainActivity : Activity() {
         }
         col.addView(nt, lp(8))
         notifBtn = nt
+
+        val upd = UiButton(this, "Güncellemeleri kontrol et", FrameStyle.SLATE_CARD)
+        upd.setOnClickListener { checkUpdate(true) }
+        col.addView(upd, lp(8))
         return pageScroll(col)
     }
 
@@ -968,6 +1090,11 @@ class MainActivity : Activity() {
     private fun refresh() {
         val g = game ?: return
         val view = gv ?: return
+        val gr = gameRoot
+        if (gr == null || gr.parent == null) {
+            coach?.show(null, "")
+            return
+        }
         val s = g.save
         g.rollDay(System.currentTimeMillis())
 
@@ -1007,7 +1134,7 @@ class MainActivity : Activity() {
             if (hb != null) {
                 val ht = hintFor(step)
                 hb.text = ht
-                hb.visibility = if (ht.isEmpty() || step == 0) View.GONE else View.VISIBLE
+                hb.visibility = View.GONE
             }
             modeRow?.visibility = if (step >= 5) View.VISIBLE else View.GONE
         }
@@ -1023,6 +1150,7 @@ class MainActivity : Activity() {
         refreshPower(g, step)
         refreshQuests(g, step)
         refreshMenu()
+        updateCoach(step)
     }
 
     private fun refreshJobs(g: Game, step: Int) {
