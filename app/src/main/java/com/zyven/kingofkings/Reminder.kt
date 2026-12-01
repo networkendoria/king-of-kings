@@ -13,27 +13,46 @@ import java.util.Calendar
 
 private const val CHANNEL = "kasa"
 
-/** Oyun kapalıyken gönderilen hatırlatma bildirimleri. */
+/** Oyun kapalıyken gönderilen hatırlatma bildirimleri (karakterin ağzından, abartısız). */
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val kind = intent.getIntExtra("kind", 0)
-        val titles = arrayOf("Kasan doldu!", "Kapıcı seni bekliyor!", "Günlük görevler yenilendi!")
+        val who = context.getSharedPreferences("kk_settings", Context.MODE_PRIVATE).getString("char", "Kapıcı") ?: "Kapıcı"
+        val titles = arrayOf(
+            who + " sıkıldı",
+            who + " seni bekliyor!",
+            "Kasan doldu!",
+            who + " seni özledi",
+            "Çalışanların seni bekliyor",
+            "Günlük görevler yenilendi!"
+        )
         val texts = arrayOf(
+            arrayOf(
+                "Süpürgeyi elime aldım ama emir bekliyorum. Bir uğrar mısın?",
+                "Merdivenler kendi kendine süpürülmüyor. Gel, yeni emirlerin var mı?"
+            ),
+            arrayOf(
+                "Biriken kazancın hazır. Gel, bir bakalım.",
+                "Çalışanlar mola verdi, yeni emirlerini bekliyor."
+            ),
             arrayOf(
                 "Çalışanların 2 saatlik kazancı birikti. Gel ve topla.",
                 "Kasa ağzına kadar dolu! Gel, paraları topla."
             ),
             arrayOf(
-                "Merdivenler kirli, postalar yığıldı. Apartman sensiz olmuyor!",
-                "Kapıcı kapıda nöbet tutuyor. Gel, kazancını al!",
-                "Çalışanlar işini bitirdi, yeni emirlerini bekliyor."
+                "Biraz uzun oldu. Terfiye yaklaşıyorsun, bir uğra!",
+                "Hikâye seni bekliyor. Kaldığın yerden devam edelim."
+            ),
+            arrayOf(
+                "Dün başladığın iş yarım kaldı. Gel, kazancını gör.",
+                "Bugün de çalıştık, kasa hazır. Gel ve topla."
             ),
             arrayOf(
                 "Bugünün görevleri seni bekliyor. Ödülleri kaçırma!",
-                "Yeni günün, yeni görevler. Terfi yolunda bir adım daha."
+                "Yeni gün, yeni görevler. Terfi yolunda bir adım daha."
             )
         )
-        val k = if (kind in 0..2) kind else 0
+        val k = if (kind in 0..5) kind else 0
         val pick = texts[k][(System.currentTimeMillis() % texts[k].size).toInt()]
 
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -53,7 +72,8 @@ class ReminderReceiver : BroadcastReceiver() {
             .setContentText(pick)
             .setContentIntent(open)
             .setAutoCancel(true)
-        nm.notify(k + 1, b.build())
+        // Hep aynı numara: yeni bildirim eskisinin yerine geçer, bildirim çekmecesi dolmaz.
+        nm.notify(1, b.build())
     }
 }
 
@@ -64,34 +84,50 @@ object Reminder {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-    /** Gece 00:00-08:00 arasına denk gelirse sabah 09:00'a kaydırır. */
-    private fun avoidNight(t: Long): Long {
+    private const val COUNT = 6
+
+    /** Sessiz saat: 22:00 - 09:00. */
+    private fun inQuiet(t: Long): Boolean {
         val cal = Calendar.getInstance()
         cal.timeInMillis = t
-        if (cal.get(Calendar.HOUR_OF_DAY) < 8) {
-            cal.set(Calendar.HOUR_OF_DAY, 9)
-            cal.set(Calendar.MINUTE, 0)
-            cal.set(Calendar.SECOND, 0)
-        }
+        val h = cal.get(Calendar.HOUR_OF_DAY)
+        return h >= 22 || h < 9
+    }
+
+    private fun morning(t: Long): Long {
+        val cal = Calendar.getInstance()
+        cal.timeInMillis = t
+        if (cal.get(Calendar.HOUR_OF_DAY) >= 22) cal.add(Calendar.DAY_OF_YEAR, 1)
+        cal.set(Calendar.HOUR_OF_DAY, 9)
+        cal.set(Calendar.MINUTE, 0)
+        cal.set(Calendar.SECOND, 0)
         return cal.timeInMillis
     }
 
-    /** Oyundan çıkınca: 2 saat sonra kasa dolu, 6 saat sonra "kapıcı bekliyor", 24 saat sonra günlük görevler. */
+    /**
+     * Oyundan çıkınca sırayla: 20 dk, 1 sa, 2 sa (kasa dolu), 4 sa, 8 sa, 24 sa sonra.
+     * Sessiz saate (22:00-09:00) denk gelenler atlanır; sadece ilki sabah 09:00'a kaydırılır.
+     */
     fun scheduleAll(ctx: Context) {
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val now = System.currentTimeMillis()
-        val delays = longArrayOf(2L * 3600_000L, 6L * 3600_000L, 24L * 3600_000L)
+        val delays = longArrayOf(20L * 60_000L, 3600_000L, 2L * 3600_000L, 4L * 3600_000L, 8L * 3600_000L, 24L * 3600_000L)
+        var shifted = false
         for (k in delays.indices) {
-            am.set(AlarmManager.RTC, avoidNight(now + delays[k]), pending(ctx, k))
+            var at = now + delays[k]
+            if (inQuiet(at)) {
+                if (shifted) continue
+                shifted = true
+                at = morning(at)
+            }
+            am.set(AlarmManager.RTC, at, pending(ctx, k))
         }
     }
 
     fun cancelAll(ctx: Context) {
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        for (k in 0..2) {
-            am.cancel(pending(ctx, k))
-            nm.cancel(k + 1)
-        }
+        for (k in 0 until COUNT) am.cancel(pending(ctx, k))
+        nm.cancel(1)
     }
 }

@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.net.Uri
@@ -89,11 +90,13 @@ class MainActivity : Activity() {
     private var claimBtns = ArrayList<UiButton>()
     private var soundBtn: UiButton? = null
     private var notifBtn: UiButton? = null
+    private var musicBtn: UiButton? = null
     private var lastStep = -1
     private var coach: CoachView? = null
     private var gameRoot: View? = null
     private var updateChecked = false
     private val rectTmp = RectF()
+    private val visRect = Rect()
 
     private val tabStyles = arrayOf(FrameStyle.WINE, FrameStyle.BRONZE, FrameStyle.PARCH, FrameStyle.SLATE)
     private val tabNames = arrayOf("İşler", "Güçlen", "Görevler", "Menü")
@@ -122,6 +125,14 @@ class MainActivity : Activity() {
             Sfx.enabled = v
         }
 
+    private var musicOn: Boolean
+        get() = settings.getBoolean("music", true)
+        set(v) {
+            settings.edit().putBoolean("music", v).apply()
+            Music.enabled = v
+            if (v) Music.start(this) else Music.pause()
+        }
+
     private var notifOn: Boolean
         get() = settings.getBoolean("notif", true)
         set(v) {
@@ -136,6 +147,7 @@ class MainActivity : Activity() {
         settings = getSharedPreferences("kk_settings", Context.MODE_PRIVATE)
         Sfx.init(this)
         Sfx.enabled = soundOn
+        Music.enabled = musicOn
 
         val root = FrameLayout(this)
         root.setBackgroundColor(Pal.BG)
@@ -155,10 +167,12 @@ class MainActivity : Activity() {
     override fun onPause() {
         super.onPause()
         gv?.running = false
+        Music.pause()
         saveNow()
         stopLoops()
         val g = game
         if (g != null && g.save.tut >= 5 && notifOn && g.incomePerSec() > 0.0) {
+            settings.edit().putString("char", g.rank.name).apply()
             Reminder.scheduleAll(this)
         }
     }
@@ -166,6 +180,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         Reminder.cancelAll(this)
+        Music.start(this)
         val g = game
         if (g != null) {
             applyOffline()
@@ -175,6 +190,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        Music.release()
         stopLoops()
         super.onDestroy()
     }
@@ -635,16 +651,17 @@ class MainActivity : Activity() {
 
     // ---------- öğretici perdesi ----------
 
+    /** Hedef gerçekten ekranda görünüyorsa (kaydırma alanında kesilmemişse) alanını verir. */
     private fun rectOf(v: View?, out: RectF): Boolean {
         val c = coach ?: return false
         if (v == null || !v.isShown || v.width <= 0 || v.height <= 0) return false
-        val a = IntArray(2)
+        if (!v.getGlobalVisibleRect(visRect)) return false
+        if (visRect.width() < v.width * 0.8f || visRect.height() < v.height * 0.8f) return false
         val b = IntArray(2)
-        v.getLocationOnScreen(a)
         c.getLocationOnScreen(b)
         out.set(
-            (a[0] - b[0]).toFloat(), (a[1] - b[1]).toFloat(),
-            (a[0] - b[0] + v.width).toFloat(), (a[1] - b[1] + v.height).toFloat()
+            (visRect.left - b[0]).toFloat(), (visRect.top - b[1]).toFloat(),
+            (visRect.right - b[0]).toFloat(), (visRect.bottom - b[1]).toFloat()
         )
         return true
     }
@@ -946,19 +963,43 @@ class MainActivity : Activity() {
         col.removeAllViews()
         claimBtns = ArrayList()
 
-        col.addView(label("Günlük görevler", 15f, Pal.INK, true), LinearLayout.LayoutParams(WRAP, WRAP))
-        for (q in Quests.daily) col.addView(questCard(g, q, true), questLp())
+        // Öğretici sırasında sadece ilk görev gösterilir: şaşıracak başka kart yok.
+        if (g.save.tut == 4) {
+            col.addView(label("İlk görevin", 15f, Pal.INK, true), LinearLayout.LayoutParams(WRAP, WRAP))
+            col.addView(questCard(g, Quests.perm[0], false), questLp())
+            return
+        }
 
-        col.addView(label("Hedefler", 15f, Pal.INK, true), lp(6))
+        // Ödülü hazır olanlar en üstte
+        var readyCount = 0
+        for (q in Quests.perm) if (!Quests.isClaimed(g, q, false) && Quests.isDone(g, q)) readyCount++
+        for (q in Quests.daily) if (!Quests.isClaimed(g, q, true) && Quests.isDone(g, q)) readyCount++
+        if (readyCount > 0) {
+            col.addView(label("Ödülü hazır", 15f, Pal.INK, true), LinearLayout.LayoutParams(WRAP, WRAP))
+            for (q in Quests.perm) {
+                if (!Quests.isClaimed(g, q, false) && Quests.isDone(g, q)) col.addView(questCard(g, q, false), questLp())
+            }
+            for (q in Quests.daily) {
+                if (!Quests.isClaimed(g, q, true) && Quests.isDone(g, q)) col.addView(questCard(g, q, true), questLp())
+            }
+        }
+
+        col.addView(label("Günlük görevler", 15f, Pal.INK, true), lp(if (readyCount > 0) 8 else 0))
+        for (q in Quests.daily) {
+            if (!Quests.isClaimed(g, q, true) && Quests.isDone(g, q)) continue
+            col.addView(questCard(g, q, true), questLp())
+        }
+
+        col.addView(label("Hedefler", 15f, Pal.INK, true), lp(8))
         var shown = 0
         for (q in Quests.perm) {
             if (shown >= 4) break
-            if (Quests.isClaimed(g, q, false)) continue
+            if (Quests.isClaimed(g, q, false) || Quests.isDone(g, q)) continue
             col.addView(questCard(g, q, false), questLp())
             shown++
         }
         if (shown == 0) {
-            col.addView(label("Şimdilik tüm hedefleri tamamladın. Yenileri geliyor!", 13f, Pal.INK, false), lp(4))
+            col.addView(label("Şimdilik başka hedef yok. Yenileri geliyor!", 13f, Pal.INK, false), lp(4))
         }
     }
 
@@ -1041,6 +1082,14 @@ class MainActivity : Activity() {
         }
         col.addView(snd, lp(8))
         soundBtn = snd
+
+        val mus = UiButton(this, "", FrameStyle.SLATE_CARD)
+        mus.setOnClickListener {
+            musicOn = !musicOn
+            refresh()
+        }
+        col.addView(mus, lp(8))
+        musicBtn = mus
 
         val nt = UiButton(this, "", FrameStyle.SLATE_CARD)
         nt.setOnClickListener {
@@ -1214,6 +1263,7 @@ class MainActivity : Activity() {
 
     private fun refreshQuests(g: Game, step: Int) {
         val sb = StringBuilder()
+        sb.append(step).append('|')
         for (q in Quests.daily) {
             sb.append((Quests.fraction(g, q) * 20f).toInt()).append(Quests.isClaimed(g, q, true)).append(',')
         }
@@ -1221,7 +1271,7 @@ class MainActivity : Activity() {
         for (q in Quests.perm) {
             if (Quests.isClaimed(g, q, false)) continue
             if (n >= 4) break
-            sb.append(q.id).append(':').append((Quests.fraction(g, q) * 20f).toInt()).append(',')
+            sb.append(q.id).append(':').append((Quests.fraction(g, q) * 20f).toInt()).append(Quests.isDone(g, q)).append(',')
             n++
         }
         val sig = sb.toString()
@@ -1237,7 +1287,9 @@ class MainActivity : Activity() {
     private fun refreshMenu() {
         val sb = soundBtn ?: return
         val nb = notifBtn ?: return
-        setT(sb, if (soundOn) "Ses: Açık" else "Ses: Kapalı")
+        setT(sb, if (soundOn) "Ses efektleri: Açık" else "Ses efektleri: Kapalı")
+        val mb = musicBtn
+        if (mb != null) setT(mb, if (musicOn) "Müzik: Açık" else "Müzik: Kapalı")
         setT(nb, if (notifOn) "Bildirimler: Açık" else "Bildirimler: Kapalı")
     }
 }

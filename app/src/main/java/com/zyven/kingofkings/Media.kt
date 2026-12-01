@@ -51,6 +51,8 @@ object Sfx {
     var enabled = true
     private var pool: SoundPool? = null
     private val ids = IntArray(6)
+    private val tapIds = IntArray(3)
+    private var tapN = 0
 
     fun init(ctx: Context) {
         if (pool != null) return
@@ -58,8 +60,9 @@ object Sfx {
             .setUsage(AudioAttributes.USAGE_GAME)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
-        val sp = SoundPool.Builder().setMaxStreams(5).setAudioAttributes(attrs).build()
+        val sp = SoundPool.Builder().setMaxStreams(10).setAudioAttributes(attrs).build()
         ids[TAP] = sp.load(ctx, R.raw.sfx_tap, 1)
+        for (i in tapIds.indices) tapIds[i] = sp.load(ctx, R.raw.sfx_tap, 1)
         ids[CLICK] = sp.load(ctx, R.raw.sfx_click, 1)
         ids[COIN] = sp.load(ctx, R.raw.sfx_coin, 1)
         ids[BUY] = sp.load(ctx, R.raw.sfx_buy, 1)
@@ -71,11 +74,55 @@ object Sfx {
     fun play(kind: Int, volume: Float, rate: Float) {
         if (!enabled) return
         val sp = pool ?: return
-        sp.play(ids[kind], volume, volume, 1, 0, rate)
+        if (kind == TAP) {
+            // Art arda dokunmada aynı örnek kesilmesin diye 3 kopya dönüşümlü çalınır.
+            tapN = (tapN + 1) % tapIds.size
+            sp.play(tapIds[tapN], volume, volume, 1, 0, rate)
+        } else {
+            sp.play(ids[kind], volume, volume, 1, 0, rate)
+        }
     }
 
     fun release() {
         pool?.release()
         pool = null
+    }
+}
+
+/** Arka plan müziği: hafif, döngüde çalar. */
+object Music {
+    var enabled = true
+    private var mp: android.media.MediaPlayer? = null
+
+    fun start(ctx: Context) {
+        if (!enabled) return
+        try {
+            if (mp == null) {
+                val p = android.media.MediaPlayer.create(ctx.applicationContext, R.raw.bgm_kapici)
+                if (p == null) return
+                p.isLooping = true
+                p.setVolume(0.28f, 0.28f)
+                mp = p
+            }
+            val p2 = mp
+            if (p2 != null && !p2.isPlaying) p2.start()
+        } catch (e: Exception) {
+        }
+    }
+
+    fun pause() {
+        try {
+            val p = mp
+            if (p != null && p.isPlaying) p.pause()
+        } catch (e: Exception) {
+        }
+    }
+
+    fun release() {
+        try {
+            mp?.release()
+        } catch (e: Exception) {
+        }
+        mp = null
     }
 }
