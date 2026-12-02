@@ -3,22 +3,23 @@
 Kapıcıdan Kralın Kralı'na uzanan, Android için geliştirilen Türkçe idle (tıklama) oyunu.
 Android çerçevesiyle (AndroidX/Compose yok) Kotlin ile yazıldı; ekranlar kod içinde çizilir.
 
-## Şu an oyunda olanlar (v0.4)
+## Şu an oyunda olanlar (v0.5)
 
-- **Rütbeler:** Kapıcı (Apartman) ve Çöpçü (Sokak). Gerçek terfi var: işler ve süpürge sıfırlanır, kalıcı +%25 kazanç bonusu kazanılır.
-- **Ekonomi:** Her rütbede 5 iş, 25/50/100/200/400 adette ×2 çarpan, dokunma yükseltmesi (40 seviye).
+- **Rütbeler:** Kapıcı (Apartman), Çöpçü (Sokak), Pazar Esnafı (Pazar Yeri), Köy Muhtarı (Köy Meydanı). Gerçek terfi var: işler ve dokunma yükseltmesi sıfırlanır, kalıcı +%25 kazanç bonusu kazanılır.
+- **Taç (prestij):** Son rütbede hedefe ulaşınca Taç giyilir. Rütbe Kapıcı'ya döner; her Taç kalıcı +%50 kazanç verir. Bir turda ne kadar çok kazanırsan o kadar çok Taç alırsın.
+- **Ekonomi:** Her rütbede 5 iş, 25/50/100/200/400 adette ×2 çarpan, dokunma yükseltmesi (40 seviye). Terfi hedefleri: 2,5M / 6M / 18M / 40M.
 - **Öğretici:** Karartılmış ekranda sadece dokunulacak yer parlak kalır; menüler sırayla açılır.
-- **Görevler:** 3 günlük görev ve 11 kalıcı hedef, para ödüllü.
-- **Çevrimdışı kazanç:** Kapalıyken en fazla 2 saatlik kazanç; kasa dolunca ve belirli aralıklarla bildirim (22:00–09:00 arası sessiz).
+- **Görevler:** 3 günlük görev ve 15 kalıcı hedef (rütbe ve Taç görevleri dahil), para ödüllü.
+- **Çevrimdışı kazanç:** Kapalıyken en fazla 2 saatlik kazanç; kasa dolunca ve belirli aralıklarla bildirim (22:00–09:00 arası sessiz). Bildirim metni rütbenin karakterine göre değişir.
 - **Canlı sahne:** Karakter konuşma balonları, rastgele altın bahşiş olayı.
-- **Karton Levha (demo):** Kartona yazı yaz, geçenler yazıya göre yardım eder. 5 dakikada bir.
+- **Karton Levha (demo):** Sadece Çöpçü rütbesinde. Kartona parmakla çiz; sade ve net çizim daha çok yardım getirir, karalama işe yaramaz. 5 dakikada bir.
 - **Ses ve müzik:** Kısık efektler ve hafif arka plan melodisi (Menü'den kapatılır).
 - **Kayıt kodu:** İlerleme `KK1…` koduyla taşınır (kopyala / yükle, CRC doğrulamalı).
-- **Güncelleme:** Sabit imza ile üstüne kurulur; oyun içinde yeni sürüm uyarısı.
+- **Güncelleme:** Oyun içinde yeni sürüm uyarısı. Şu an imza sabit değil: yeni sürüm kurulurken önce kayıt kodu kopyalanıp eski oyun silinir.
 
 ## Planlananlar
 
-Pazar Esnafı ve sonraki rütbeler, Taç (prestij), başarımlar ve istatistikler, sunucu aşaması (sıralama, tek cihaz kuralı, bulut kaydı).
+Mahalle Muhtarı ve sonraki rütbeler, başarımlar ve istatistikler, sunucu aşaması (sıralama, tek cihaz kuralı, bulut kaydı).
 
 ## Derleme
 

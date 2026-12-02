@@ -27,10 +27,24 @@ class ReminderReceiver : BroadcastReceiver() {
             "Günlük görevler yenilendi!"
         )
         val texts = arrayOf(
-            arrayOf(
-                "Süpürgeyi elime aldım ama emir bekliyorum. Bir uğrar mısın?",
-                "Merdivenler kendi kendine süpürülmüyor. Gel, yeni emirlerin var mı?"
-            ),
+            when (who) {
+                "Çöpçü" -> arrayOf(
+                    "Sokak sessiz, kutular bekliyor. Bir uğrar mısın?",
+                    "Çuvalım boş kaldı. Gel, yeni emirlerin var mı?"
+                )
+                "Pazar Esnafı" -> arrayOf(
+                    "Tezgâh hazır ama müşteri bekliyor. Bir uğrar mısın?",
+                    "Teraziyi kurdum, emir bekliyorum. Gel bir bak."
+                )
+                "Köy Muhtarı" -> arrayOf(
+                    "Çaylar soğudu, köylü dilekçesini bekliyor. Bir uğrar mısın?",
+                    "Meydan sakin, mühür masada. Gel, yeni emirlerin var mı?"
+                )
+                else -> arrayOf(
+                    "Süpürgeyi elime aldım ama emir bekliyorum. Bir uğrar mısın?",
+                    "Merdivenler kendi kendine süpürülmüyor. Gel, yeni emirlerin var mı?"
+                )
+            },
             arrayOf(
                 "Biriken kazancın hazır. Gel, bir bakalım.",
                 "Çalışanlar mola verdi, yeni emirlerini bekliyor."

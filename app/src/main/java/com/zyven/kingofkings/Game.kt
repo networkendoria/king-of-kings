@@ -46,7 +46,8 @@ class RankDef(
     val tapName: String,
     val lines: List<String>,
     val promoStory: String,
-    val arrival: String
+    val arrival: String,
+    val cardboard: Boolean = false
 )
 
 object Ranks {
@@ -99,7 +100,58 @@ object Ranks {
                 "Bir gün kral olacağım!"
             ),
             promoStory = "Pazar yerinin esnafları seni tanıyor artık: \"Sen çalışkan birisin. Gel, tezgâh aç!\"",
-            arrival = "Sokaklar artık senin. Çöpün arasında fırsat var!"
+            arrival = "Sokaklar artık senin. Çöpün arasında fırsat var!",
+            cardboard = true
+        ),
+        RankDef(
+            name = "Pazar Esnafı",
+            nextName = "Köy Muhtarı",
+            place = "Pazar Yeri",
+            bgRes = R.drawable.bg_pazar,
+            heroRes = R.drawable.char_esnaf,
+            gens = listOf(
+                GenDef("Tezgâhı Kur", "Sabah erkenden kasa, branda, terazi.", 60.0, 0.5),
+                GenDef("Meyve Sat", "Taze mevsim meyvesi, tatlı fiyat.", 650.0, 4.5),
+                GenDef("Müşteri Kazan", "Bir kere gelen, yine gelir.", 7500.0, 40.0),
+                GenDef("Toptancıyla Anlaş", "Mal sana uygun fiyata gelsin.", 90000.0, 310.0),
+                GenDef("Esnaf Başı Ol", "Pazar yerinin sözü artık sende.", 1050000.0, 2400.0)
+            ),
+            promoTarget = 18_000_000.0,
+            tapName = "Daha Hızlı Terazi",
+            lines = listOf(
+                "Taze taze, gelin bakın!",
+                "Kilosu on lira, kaçırmayın!",
+                "Pazarın en güzel tezgâhı bu.",
+                "Müşteri velinimettir.",
+                "Bir gün muhtar bile benden alışveriş yapar."
+            ),
+            promoStory = "Köyün muhtarı pazarda gezerken tezgâhına uğradı: \"Böyle çalışkan bir esnafı köyümüzde görmek isterim. Gel, köye hizmet et!\"",
+            arrival = "Pazarın kalabalığına karıştın. Tezgâhın seni bekliyor!"
+        ),
+        RankDef(
+            name = "Köy Muhtarı",
+            nextName = "Taç",
+            place = "Köy Meydanı",
+            bgRes = R.drawable.bg_koy,
+            heroRes = R.drawable.char_muhtar,
+            gens = listOf(
+                GenDef("Meydanı Düzenle", "Çınarın altı herkesin buluşma yeri.", 90.0, 0.6),
+                GenDef("Dilekçeleri Dinle", "Herkesin bir derdi var.", 1000.0, 6.0),
+                GenDef("Yol ve Su İşleri", "Çeşme aksın, yol düzgün olsun.", 12000.0, 52.0),
+                GenDef("Köy Odası Toplantısı", "Kararlar çay eşliğinde alınır.", 150000.0, 420.0),
+                GenDef("Köy Bayramı", "Bütün köy sana teşekkür ediyor.", 1800000.0, 3300.0)
+            ),
+            promoTarget = 40_000_000.0,
+            tapName = "Daha Büyük Mühür",
+            lines = listOf(
+                "Köyün derdi benim derdim.",
+                "Çay demlendi, gelin oturun.",
+                "Bu yol bu sene yapılacak, söz.",
+                "Muhtarlık bir makam değil, bir emanet.",
+                "Köyden krallığa giden yol uzun..."
+            ),
+            promoStory = "Köylüler çınarın altında toplandı. Yaşlı bir amca elinde bir taç tutuyor: \"Bu köy seni kral yapmak istiyor. Ama gerçek krallık hâlâ uzakta. Tacı tak, adın seninle başa dönsün.\"",
+            arrival = "Köy seni muhtar seçti. Çınarın altında çay hazır!"
         )
     )
 }
@@ -114,6 +166,8 @@ class Game(val save: SaveData) {
         const val OFFLINE_CAP_SEC = 7200.0
         const val TAP_COST_GROWTH = 2.6
         const val TAP_MAX_LEVEL = 40
+        const val CROWN_BONUS = 0.5
+        const val CROWN_UNIT = 60_000_000.0
     }
 
     val rank: RankDef get() = Ranks.list[save.rank.coerceIn(0, Ranks.list.size - 1)]
@@ -130,7 +184,7 @@ class Game(val save: SaveData) {
         return -1
     }
 
-    private fun globalMult(): Double = (1.0 + save.crowns * 0.05) * (1.0 + 0.25 * save.rank)
+    private fun globalMult(): Double = (1.0 + save.crowns * CROWN_BONUS) * (1.0 + 0.25 * save.rank)
 
     fun perUnit(i: Int): Double {
         val def = rank.gens[i]
@@ -151,6 +205,7 @@ class Game(val save: SaveData) {
         save.money += v
         save.runEarned += v
         save.totalEarned += v
+        save.life += v
         save.dEarn += v
     }
 
@@ -261,6 +316,34 @@ class Game(val save: SaveData) {
         for (i in save.gens.indices) save.gens[i] = 0
         save.tapLevel = 0
         save.runEarned = 0.0
+        save.money = rank.gens[0].baseCost
+        return true
+    }
+
+    /** Son rütbedeyken hedefe ulaşıldıysa Taç giyilebilir. */
+    fun canCrown(): Boolean = !hasNextRank() && save.runEarned >= rank.promoTarget
+
+    /** Şimdi giyilirse kazanılacak Taç sayısı (daha çok kazandıkça artar). */
+    fun crownGain(): Int {
+        val n = floor(kotlin.math.sqrt(save.life / CROWN_UNIT)).toInt()
+        return if (n < 1) 1 else n
+    }
+
+    /** Bir sonraki Taç adedi için gereken toplam kazanç. */
+    fun crownNextAt(): Double {
+        val n = (crownGain() + 1).toDouble()
+        return CROWN_UNIT * n * n
+    }
+
+    /** Taç giyer: rütbe başa döner, Taçlar kalıcıdır. */
+    fun crown(): Boolean {
+        if (!canCrown()) return false
+        save.crowns += crownGain()
+        save.rank = 0
+        for (i in save.gens.indices) save.gens[i] = 0
+        save.tapLevel = 0
+        save.runEarned = 0.0
+        save.life = 0.0
         save.money = rank.gens[0].baseCost
         return true
     }

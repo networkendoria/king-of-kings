@@ -33,55 +33,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
-private val BAD_WORDS = setOf(
-    "amk", "aq", "oç", "orospu", "piç", "siktir", "sikik", "yarrak", "amına",
-    "ibne", "pezevenk", "sürtük", "puşt"
-)
-
-private fun trLower(s: String): String = s.lowercase(java.util.Locale.forLanguageTag("tr-TR"))
-
-/** Kartona yazılan metinde küfür var mı? */
-private fun badText(raw: String): Boolean {
-    val low = trLower(raw)
-    for (t in low.split(Regex("[^\\p{L}]+"))) {
-        if (t.isNotEmpty() && BAD_WORDS.contains(t)) return true
-    }
-    val squashed = low.replace(Regex("[^\\p{L}]"), "")
-    for (w in arrayOf("orospu", "siktir", "yarrak", "pezevenk", "amına")) {
-        if (squashed.contains(w)) return true
-    }
-    return false
-}
-
-/** Karton yazısının geçenleri ikna etme puanı (0..1): kısa, net, kibar ve somut yazılar iyi. */
-private fun signScore(raw: String): Float {
-    val s = raw.trim()
-    var sc = 0.4f
-    val n = s.length
-    sc += if (n in 8..26) 0.2f else if (n < 8) 0f else -0.05f
-    val low = trLower(s)
-    var good = 0
-    for (w in arrayOf("lütfen", "teşekkür", "allah", "sağ ol", "rica")) if (low.contains(w)) good++
-    sc += 0.12f * minOf(good, 2)
-    var need = 0
-    for (w in arrayOf("aç", "simit", "ekmek", "çorba", "çay", "okul", "kitap", "yardım", "otobüs", "bilet", "ilaç")) {
-        if (low.contains(w)) need++
-    }
-    sc += 0.12f * minOf(need, 3)
-    var letters = 0
-    var upper = 0
-    for (ch in s) {
-        if (ch.isLetter()) {
-            letters++
-            if (ch.isUpperCase()) upper++
-        }
-    }
-    if (letters > 6 && upper.toFloat() / letters > 0.6f) sc -= 0.2f
-    if (Regex("(.)\\1{3,}").containsMatchIn(s)) sc -= 0.2f
-    if (letters == 0) sc -= 0.3f
-    return if (sc < 0f) 0f else if (sc > 1f) 1f else sc
-}
-
 private val NAME_RE = Regex("^[\\p{L}\\p{N} _]{3,16}$")
 private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
 private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -677,18 +628,48 @@ class MainActivity : Activity() {
 
     private fun onPromoClick() {
         val g = game ?: return
-        if (!g.canPromote()) {
-            overlay.toast(
-                if (!g.hasNextRank()) "Sonraki rütbe yakında geliyor"
-                else "Terfi için ₺" + Fmt.money(g.rank.promoTarget) + " kazanman gerekiyor"
+        if (!g.hasNextRank()) {
+            if (!g.canCrown()) {
+                overlay.toast("Taç için ₺" + Fmt.money(g.rank.promoTarget) + " kazanman gerekiyor")
+                return
+            }
+            val gain = g.crownGain()
+            overlay.modal(
+                "Taç zamanı!",
+                g.rank.promoStory + "\n\nTaç giyersen +" + gain + " Taç kazanırsın. Her Taç kalıcı +%" +
+                    (Game.CROWN_BONUS * 100).toInt() + " kazanç demek. Rütben Kapıcı'ya döner ve işlerin sıfırlanır; Taçların ve aldığın görev ödülleri kalır." +
+                    "\n\nBiraz daha kazanırsan daha çok Taç alırsın: " + (gain + 1) + " Taç için bu turda toplam ₺" +
+                    Fmt.money(g.crownNextAt()) + " gerekir (şimdi ₺" + Fmt.money(g.save.life) + ").",
+                Overlay.Btn("Taç giy") { doCrown() },
+                Overlay.Btn("Henüz değil")
             )
+            return
+        }
+        if (!g.canPromote()) {
+            overlay.toast("Terfi için ₺" + Fmt.money(g.rank.promoTarget) + " kazanman gerekiyor")
             return
         }
         overlay.modal(
             "Terfi zamanı!",
-            g.rank.promoStory + "\n\nTerfi olunca işlerin ve süpürgen sıfırlanır; karşılığında kalıcı +%25 kazanç bonusu alırsın.",
+            g.rank.promoStory + "\n\nTerfi olunca işlerin ve dokunma yükseltmen sıfırlanır; karşılığında kalıcı +%25 kazanç bonusu alırsın.",
             Overlay.Btn("Terfi et") { doPromote() },
             Overlay.Btn("Henüz değil")
+        )
+    }
+
+    private fun doCrown() {
+        val g = game ?: return
+        val gain = g.crownGain()
+        if (!g.crown()) return
+        saveNow()
+        Sfx.play(Sfx.QUEST, 0.7f, 1f)
+        val s = g.save
+        startGame(s, false)
+        overlay.modal(
+            "Taç giydin!",
+            "+" + gain + " Taç kazandın. Toplam Taç: " + s.crowns + " (kalıcı +%" + (s.crowns * Game.CROWN_BONUS * 100).toInt() +
+                " kazanç).\n\nYeniden Kapıcı olarak başlıyorsun, ama bu kez ünün seninle. Daha hızlı yükselirsin.",
+            Overlay.Btn("Başla")
         )
     }
 
@@ -711,39 +692,9 @@ class MainActivity : Activity() {
 
     private fun cooldownLeft(): Long = settings.getLong("karton_next", 0L) - System.currentTimeMillis()
 
-    private fun signView(boxW: Int, text: String): FrameLayout {
-        val box = FrameLayout(this)
-        val img = ImageView(this)
-        img.setImageBitmap(Art.get(this, R.drawable.prop_karton))
-        img.adjustViewBounds = true
-        img.scaleType = ImageView.ScaleType.FIT_CENTER
-        box.addView(img, FrameLayout.LayoutParams(MATCH, WRAP))
-        val tv = TextView(this)
-        tv.tag = "sign"
-        tv.gravity = Gravity.CENTER
-        tv.typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
-        tv.setTextColor(Color.parseColor("#2B1A0B"))
-        tv.rotation = -2f
-        tv.setPadding((boxW * 0.16f).toInt(), (boxW * 0.26f).toInt(), (boxW * 0.12f).toInt(), (boxW * 0.30f).toInt())
-        box.addView(tv, FrameLayout.LayoutParams(MATCH, MATCH))
-        setSignText(tv, text)
-        return box
-    }
-
-    private fun setSignText(tv: TextView, text: String) {
-        if (text.isEmpty()) {
-            tv.text = "Buraya yaz..."
-            tv.alpha = 0.4f
-            tv.textSize = 20f
-        } else {
-            tv.text = text
-            tv.alpha = 1f
-            tv.textSize = if (text.length <= 12) 26f else if (text.length <= 20) 21f else 17f
-        }
-    }
-
     private fun showCardboard() {
         val g = game ?: return
+        if (!g.rank.cardboard) return
         val saved = gameRoot ?: return
         back = {
             setScreen(saved)
@@ -752,47 +703,75 @@ class MainActivity : Activity() {
         }
         val (f, col) = backdropPage()
         col.addView(label("Karton Levha", 26f, Pal.GOLD, true), lp())
-        col.addView(label("Kartona bir şey yaz. Geçenler okuyup yardım edebilir.", 14f, Pal.SUB, false), lp(4))
+        col.addView(label("Kartona parmağınla bir şey çiz. Geçenler görüp yardım edebilir.", 14f, Pal.SUB, false), lp(4))
+        col.addView(label("Fikir: bir kalp, bir simit ya da üzgün bir yüz.", 12f, Pal.SUB, false), lp(2))
 
-        val boxW = (resources.displayMetrics.widthPixels * 0.84f).toInt()
-        val box = signView(boxW, "")
-        val signTv = box.findViewWithTag<TextView>("sign")
-        col.addView(box, lp(10, boxW))
+        val boxW = resources.displayMetrics.widthPixels - dp(56)
+        val board = SignBoard(this)
+        col.addView(board, lp(10, boxW))
 
-        val et = styledInput("Kartona ne yazmak istersin?")
-        et.filters = arrayOf<InputFilter>(InputFilter.LengthFilter(30))
-        et.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-        et.setSingleLine(true)
-        et.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable?) {
-                setSignText(signTv, s?.toString() ?: "")
+        // kalem rengi
+        val colors = intArrayOf(Color.parseColor("#2B1A0B"), Color.parseColor("#B3261E"), Color.parseColor("#1E4FA3"))
+        val dots = ArrayList<View>()
+        fun paintDots() {
+            for ((i, d) in dots.withIndex()) {
+                val on = board.color == colors[i]
+                val gd = GradientDrawable()
+                gd.shape = GradientDrawable.OVAL
+                gd.setColor(colors[i])
+                gd.setStroke(dp(if (on) 3 else 1), if (on) Color.WHITE else Color.parseColor("#80FFFFFF"))
+                d.background = gd
             }
-        })
-        col.addView(et, lp(10))
-
-        val ideas = arrayOf("Lütfen yardım edin", "Aç değilim, simit parası yeter", "Okul için kitap lazım")
-        for (idea in ideas) {
-            val b = UiButton(this, idea, FrameStyle.SLATE)
-            b.textSize = 12f
-            b.setPadding(dp(8), dp(5), dp(8), dp(9))
-            b.setOnClickListener { et.setText(idea) }
-            col.addView(b, lp(6))
         }
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER
+        for (c in colors) {
+            val d = View(this)
+            dots.add(d)
+            d.setOnClickListener {
+                board.color = c
+                paintDots()
+            }
+            val dlp = LinearLayout.LayoutParams(dp(38), dp(38))
+            dlp.setMargins(dp(8), 0, dp(8), 0)
+            row.addView(d, dlp)
+        }
+        paintDots()
+        col.addView(row, lp(10))
 
         val err = label("", 13f, Pal.RED, false)
+
+        val tools = LinearLayout(this)
+        tools.orientation = LinearLayout.HORIZONTAL
+        val undo = UiButton(this, "Geri al", FrameStyle.SLATE)
+        undo.textSize = 13f
+        undo.setOnClickListener {
+            board.undo()
+            err.text = ""
+        }
+        val clr = UiButton(this, "Temizle", FrameStyle.SLATE)
+        clr.textSize = 13f
+        clr.setOnClickListener {
+            board.clear()
+            err.text = ""
+        }
+        val ulp = LinearLayout.LayoutParams(0, WRAP, 1f)
+        ulp.setMargins(0, 0, dp(6), 0)
+        tools.addView(undo, ulp)
+        val clp = LinearLayout.LayoutParams(0, WRAP, 1f)
+        clp.setMargins(dp(6), 0, 0, 0)
+        tools.addView(clr, clp)
+        col.addView(tools, lp(10))
+
         col.addView(err, lp(6))
 
         val go = UiButton(this, "Kartonu göster", FrameStyle.GOLD)
         go.setOnClickListener {
-            val raw = et.text.toString().trim()
-            if (raw.length < 3) {
-                err.text = "En az 3 harf yaz."
-            } else if (badText(raw)) {
-                err.text = "Bu kelime kartonda olmaz. Başka bir şey yaz."
+            if (!board.hasEnoughInk()) {
+                err.text = "Biraz daha çiz. Karton boş görünüyor."
             } else {
-                startCardScene(g, raw, saved)
+                startCardScene(g, board, saved)
             }
         }
         col.addView(go, lp(8))
@@ -806,17 +785,20 @@ class MainActivity : Activity() {
         setScreen(f)
     }
 
-    private fun startCardScene(g: Game, text: String, saved: View) {
+    private fun startCardScene(g: Game, drawn: SignBoard, saved: View) {
         settings.edit().putLong("karton_next", System.currentTimeMillis() + 5L * 60_000L).apply()
-        val p = 0.2f + 0.6f * signScore(text)
+        val p = 0.2f + 0.6f * drawn.quality()
         val chance = if (p < 0.15f) 0.15f else if (p > 0.85f) 0.85f else p
         val base = maxOf(8.0, g.incomePerSec() * 6.0 + g.tapValue() * 8.0)
 
         val (f, col) = backdropPage()
         col.addView(label("Karton açık", 24f, Pal.GOLD, true), lp())
-        col.addView(label("Geçenler okuyor...", 14f, Pal.SUB, false), lp(2))
-        val boxW = (resources.displayMetrics.widthPixels * 0.78f).toInt()
-        col.addView(signView(boxW, text), lp(8, boxW))
+        col.addView(label("Geçenler bakıyor...", 14f, Pal.SUB, false), lp(2))
+        val boxW = ((resources.displayMetrics.widthPixels - dp(56)) * 0.9f).toInt()
+        val shown = SignBoard(this)
+        shown.editable = false
+        shown.strokes.addAll(drawn.strokes)
+        col.addView(shown, lp(8, boxW))
         val bar = BarView(this)
         col.addView(bar, LinearLayout.LayoutParams(boxW, dp(10)).also { it.topMargin = dp(8) })
         val totalLabel = label("Toplanan: ₺0", 16f, Pal.GREEN, true)
@@ -832,9 +814,9 @@ class MainActivity : Activity() {
             "Hadi sana bir simit parası.",
             "Kendine dikkat et.",
             "Bir zamanlar ben de böyleydim.",
-            "Yazın güzelmiş, al bakalım."
+            "Güzel çizmişsin, al bakalım."
         )
-        val skipLines = arrayOf("telefonuna bakıp geçti.", "acele ediyordu.", "başını çevirdi.", "okudu ama durmadı.")
+        val skipLines = arrayOf("telefonuna bakıp geçti.", "acele ediyordu.", "başını çevirdi.", "baktı ama durmadı.")
         val rng = java.util.Random()
         val ticks = 17
         var n = 0
@@ -880,9 +862,9 @@ class MainActivity : Activity() {
                     kartonRunning = false
                     saveNow()
                     val msg = if (count == 0) {
-                        "Bu sefer kimse durmadı. Yazını değiştirip tekrar deneyebilirsin."
+                        "Bu sefer kimse durmadı. Daha net bir çizimle tekrar deneyebilirsin."
                     } else {
-                        count.toString() + " kişi yardım etti. Toplam ₺" + Fmt.money(total) + " kazandın.\n\nKısa, net ve kibar yazılar daha çok işe yarar."
+                        count.toString() + " kişi yardım etti. Toplam ₺" + Fmt.money(total) + " kazandın.\n\nSade ve net çizimler daha çok işe yarar. Karalama işe yaramaz."
                     }
                     overlay.modal(
                         if (count == 0) "Kimse bakmadı" else "Karton işe yaradı!",
@@ -1232,7 +1214,7 @@ class MainActivity : Activity() {
         val promo = vcol()
         promo.background = BevelDrawable(this, FrameStyle.BRONZE_CARD, 12f, false, 3f)
         promo.setPadding(dp(12), dp(10), dp(12), dp(13))
-        promo.addView(label("Terfi: " + g.rank.nextName, 16f, Pal.TEXT, true), LinearLayout.LayoutParams(WRAP, WRAP))
+        promo.addView(label(if (g.hasNextRank()) "Terfi: " + g.rank.nextName else "Taç Giy", 16f, Pal.TEXT, true), LinearLayout.LayoutParams(WRAP, WRAP))
         val pt = label("", 12f, Color.parseColor("#F3DDB8"), false)
         promo.addView(pt, lp(3))
         val pb = BarView(this)
@@ -1252,12 +1234,12 @@ class MainActivity : Activity() {
         val kc = cardBox(FrameStyle.BRONZE_CARD)
         val kmid = vcol()
         kmid.addView(label("Karton Levha (demo)", 16f, Pal.TEXT, true), LinearLayout.LayoutParams(WRAP, WRAP))
-        val ksub = label("Kartona bir şey yaz, geçenler yardım etsin.", 12f, Color.parseColor("#F3DDB8"), false)
+        val ksub = label("Kartona bir şey çiz, geçenler yardım etsin. (Sadece Çöpçü rütbesinde)", 12f, Color.parseColor("#F3DDB8"), false)
         kmid.addView(ksub, lp(3))
         val klp = LinearLayout.LayoutParams(0, WRAP, 1f)
         klp.setMargins(0, 0, dp(8), 0)
         kc.addView(kmid, klp)
-        val kb = UiButton(this, "Yaz", FrameStyle.GOOD)
+        val kb = UiButton(this, "Çiz", FrameStyle.GOOD)
         kb.textSize = 13f
         kb.setPadding(dp(14), dp(6), dp(14), dp(10))
         kb.setOnClickListener {
@@ -1590,14 +1572,21 @@ class MainActivity : Activity() {
         val pbtn = promoBtn
         val pnote = promoNote
         if (pbtn != null && pnote != null) {
-            if (g.canPromote()) {
+            if (!g.hasNextRank()) {
+                val crownInfo = if (s.crowns > 0) "  Taçların: " + s.crowns + " (+%" + (s.crowns * Game.CROWN_BONUS * 100).toInt() + ")" else ""
+                if (g.canCrown()) {
+                    pbtn.applyStyle(FrameStyle.GOLD)
+                    setT(pbtn, "Taç giy")
+                    setT(pnote, "Hazırsın! Şimdi +" + g.crownGain() + " Taç kazanırsın." + crownInfo)
+                } else {
+                    pbtn.applyStyle(FrameStyle.DISABLED)
+                    setT(pbtn, "Taç giy")
+                    setT(pnote, "Taç için ₺" + Fmt.money(g.rank.promoTarget) + " kazan." + crownInfo)
+                }
+            } else if (g.canPromote()) {
                 pbtn.applyStyle(FrameStyle.GOLD)
                 setT(pbtn, "Terfi et")
                 setT(pnote, "Hazırsın! " + g.rank.nextName + " olmak için dokun.")
-            } else if (!g.hasNextRank()) {
-                pbtn.applyStyle(FrameStyle.DISABLED)
-                setT(pbtn, "Yakında")
-                setT(pnote, "Sonraki rütbe yakında geliyor.")
             } else {
                 pbtn.applyStyle(FrameStyle.DISABLED)
                 setT(pbtn, "Terfi et")
@@ -1605,7 +1594,7 @@ class MainActivity : Activity() {
             }
         }
         val kc = kartonCard
-        if (kc != null) kc.visibility = if (step >= 5) View.VISIBLE else View.GONE
+        if (kc != null) kc.visibility = if (step >= 5 && g.rank.cardboard) View.VISIBLE else View.GONE
         val kb = kartonBtn
         if (kb != null) {
             val left = cooldownLeft()
@@ -1613,7 +1602,7 @@ class MainActivity : Activity() {
                 setT(kb, "Bekle\n" + (left / 60000L) + ":" + String.format(java.util.Locale.US, "%02d", (left / 1000L) % 60L))
                 kb.applyStyle(FrameStyle.DISABLED)
             } else {
-                setT(kb, "Yaz")
+                setT(kb, "Çiz")
                 kb.applyStyle(FrameStyle.GOOD)
             }
         }

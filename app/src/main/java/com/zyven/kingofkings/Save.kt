@@ -27,6 +27,7 @@ class SaveData(var playerId: String, var name: String, var createdAt: Long) {
     var tapLevel = 0
     var taps = 0L
     var crowns = 0
+    var life = 0.0         // son Taç'tan beri kazanılan toplam para (Taç kazancını belirler)
     var lastSeen = 0L
 
     // v2 alanları
@@ -52,6 +53,7 @@ class SaveData(var playerId: String, var name: String, var createdAt: Long) {
         o.put("tap", tapLevel)
         o.put("taps", taps)
         o.put("crowns", crowns)
+        o.put("life", life)
         o.put("seen", lastSeen)
         o.put("tut", tut)
         o.put("buys", buys)
@@ -91,6 +93,7 @@ class SaveData(var playerId: String, var name: String, var createdAt: Long) {
             d.tapLevel = o.optInt("tap", 0).coerceIn(0, 1000)
             d.taps = o.optLong("taps", 0L).coerceAtLeast(0L)
             d.crowns = o.optInt("crowns", 0).coerceIn(0, 1000000)
+            d.life = if (o.has("life")) fin(o.optDouble("life", 0.0)) else d.totalEarned
             d.lastSeen = o.optLong("seen", 0L)
             d.tut = o.optInt("tut", 5).coerceIn(0, 5)
             d.buys = o.optLong("buys", 0L).coerceAtLeast(0L)

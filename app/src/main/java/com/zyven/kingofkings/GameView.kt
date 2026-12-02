@@ -334,8 +334,9 @@ class GameView(context: Context, private val game: Game) : View(context) {
         text.textSize = sp(if (tut) 12f else 11f)
         text.typeface = Typeface.DEFAULT_BOLD
         val lab = if (tut) barText
+        else if (game.canCrown()) "Taç hazır: Güçlen sekmesine dokun!"
         else if (game.canPromote()) "Terfi hazır: Güçlen sekmesine dokun!"
-        else if (!game.hasNextRank()) "Sonraki rütbe yakında"
+        else if (!game.hasNextRank()) "Taç: %" + (p * 100f).toInt()
         else "Terfi: " + game.rank.nextName + "  %" + (p * 100f).toInt()
         c.drawText(lab, cx, by + bh + dp(16f), text)
 
