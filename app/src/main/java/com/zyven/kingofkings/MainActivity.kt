@@ -43,7 +43,7 @@ private const val KOD_BILGI =
         "• Kod, kopyaladığın andaki ilerlemeyi içerir. Çok ilerledikten sonra Menü'den yeni kod kopyala.\n" +
         "• Kodu güvenli bir yere kaydet (notlar, kendine mesaj).\n" +
         "• Kodu kimseyle paylaşma: kodu bilen biri ilerlemeni yükleyebilir.\n" +
-        "• Oyunu güncellerken silmene gerek yok: yeni sürümü üstüne kurman yeterli, ilerleme korunur.\n" +
+        "• Oyunu güncellerken şimdilik şu sırayı izle: önce kodu kopyala, eski oyunu sil, yeni sürümü kur, kodu gir. Silmeden güncelleme ileride gelecek.\n" +
         "• Kodu kaybedersen ilerlemeni geri getirmeyi garanti edemeyiz."
 
 class MainActivity : Activity() {
@@ -618,6 +618,9 @@ class MainActivity : Activity() {
         if (s.tut >= 5 && !settings.getBoolean("asked_notif", false)) {
             ui.postDelayed({ askNotif() }, 1800)
         }
+        if (offline && s.tut >= 5 && g.rank.cardboard && (s.story and 1) == 0) {
+            ui.postDelayed({ maybeCardStory(0) }, 1500)
+        }
         if (s.tut >= 5 && !updateChecked) {
             updateChecked = true
             ui.postDelayed({ checkUpdate(false) }, 4000)
@@ -684,8 +687,89 @@ class MainActivity : Activity() {
         overlay.modal(
             "Yeni rütbe: " + r.name,
             r.arrival + "\n\nKalıcı kazanç bonusun: +%" + (25 * s.rank) + ". İşlerin sıfırlandı ama yeni bir dünya seni bekliyor.",
-            Overlay.Btn("Başla")
+            Overlay.Btn("Başla") { maybeCardStory(0) }
         )
+    }
+
+    // ---------- hikâye sahnesi: çöpte karton ----------
+
+    private var storyTimers = ArrayList<Runnable>()
+
+    /** Açık bir pencere varsa biraz bekleyip tekrar dener; sahne yalnızca bir kez gösterilir. */
+    private fun maybeCardStory(tries: Int) {
+        val g = game ?: return
+        if (!g.rank.cardboard || (g.save.story and 1) != 0) return
+        if (overlay.hasModal() || tries < 0) {
+            if (tries < 8) ui.postDelayed({ maybeCardStory(tries + 1) }, 1500)
+            return
+        }
+        showCardStory(g)
+    }
+
+    private fun showCardStory(g: Game) {
+        val saved = gameRoot ?: return
+        val s = g.save
+        val (f, col) = backdropPage()
+        col.addView(label("Sokakta", 22f, Pal.GOLD, true), lp())
+        val w = minOf(resources.displayMetrics.widthPixels - dp(56), dp(340))
+        val player = FramePlayer(this, "cp", 60, 12)
+        col.addView(player, lp(8, w))
+        val cap = label("", 18f, Pal.TEXT, true)
+        cap.gravity = Gravity.CENTER
+        cap.minLines = 3
+        col.addView(cap, lp(10))
+        val actions = LinearLayout(this)
+        actions.orientation = LinearLayout.VERTICAL
+        col.addView(actions, lp(14))
+
+        fun cleanup() {
+            for (t in storyTimers) ui.removeCallbacks(t)
+            storyTimers.clear()
+            player.release()
+        }
+        fun finish() {
+            cleanup()
+            s.story = s.story or 1
+            saveNow()
+            Sfx.play(Sfx.UNLOCK, 0.7f, 1f)
+            setScreen(saved)
+            back = null
+            overlay.toast("Karton Levha açıldı: Güçlen sekmesinde")
+        }
+        fun at(ms: Long, text: String, sfx: Int = -1) {
+            val r = Runnable {
+                cap.text = text
+                if (sfx >= 0) Sfx.play(sfx, 0.6f, 1f)
+            }
+            storyTimers.add(r)
+            ui.postDelayed(r, ms)
+        }
+
+        val skip = UiButton(this, "Geç", FrameStyle.SLATE)
+        skip.textSize = 13f
+        skip.setOnClickListener { finish() }
+        actions.addView(skip, lp())
+
+        player.onStart = {
+            at(0, "Çöpçü olarak sokaklara çıktın.")
+            at(1300, "Çuvalını omuzladın, maşanı aldın...", Sfx.CLICK)
+            at(2500, "Çöpün arasında bir şey var.", Sfx.CLICK)
+            at(3600, "Sağlam bir karton!", Sfx.COIN)
+        }
+        player.onEnd = {
+            ui.post {
+                cap.text = "Belki bununla geçenlerden yardım isteyebilirsin."
+                actions.removeAllViews()
+                val ok = UiButton(this, "Kartonu al", FrameStyle.GOLD)
+                ok.setOnClickListener { finish() }
+                actions.addView(ok, lp())
+            }
+        }
+        back = {
+            finish()
+            true
+        }
+        setScreen(f)
     }
 
     // ---------- karton ----------
@@ -694,7 +778,7 @@ class MainActivity : Activity() {
 
     private fun showCardboard() {
         val g = game ?: return
-        if (!g.rank.cardboard) return
+        if (!g.rank.cardboard || (g.save.story and 1) == 0) return
         val saved = gameRoot ?: return
         back = {
             setScreen(saved)
@@ -902,7 +986,7 @@ class MainActivity : Activity() {
                 if (latest != null && latest > cur) {
                     overlay.modal(
                         "Yeni sürüm hazır!",
-                        "Oyunun yeni bir sürümü yayınlandı. İndir'e dokun, inen dosyayı aç ve Güncelle de. İlerlemen silinmez.",
+                        "Oyunun yeni bir sürümü yayınlandı. Önce Menü'den kayıt kodunu kopyala. İndir'e dokun, inen dosyayı aç. Telefon \"üstüne kurulamıyor\" derse eski oyunu sil, yeni sürümü kur ve kodu gir.",
                         Overlay.Btn("İndir") {
                             try {
                                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Updater.APK)))
@@ -1594,7 +1678,7 @@ class MainActivity : Activity() {
             }
         }
         val kc = kartonCard
-        if (kc != null) kc.visibility = if (step >= 5 && g.rank.cardboard) View.VISIBLE else View.GONE
+        if (kc != null) kc.visibility = if (step >= 5 && g.rank.cardboard && (s.story and 1) != 0) View.VISIBLE else View.GONE
         val kb = kartonBtn
         if (kb != null) {
             val left = cooldownLeft()

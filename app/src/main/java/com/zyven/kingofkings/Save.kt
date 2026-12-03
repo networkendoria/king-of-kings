@@ -27,6 +27,7 @@ class SaveData(var playerId: String, var name: String, var createdAt: Long) {
     var tapLevel = 0
     var taps = 0L
     var crowns = 0
+    var story = 0          // görülen hikâye sahneleri (bit 0: Çöpçü'de karton bulma)
     var life = 0.0         // son Taç'tan beri kazanılan toplam para (Taç kazancını belirler)
     var lastSeen = 0L
 
@@ -54,6 +55,7 @@ class SaveData(var playerId: String, var name: String, var createdAt: Long) {
         o.put("taps", taps)
         o.put("crowns", crowns)
         o.put("life", life)
+        o.put("story", story)
         o.put("seen", lastSeen)
         o.put("tut", tut)
         o.put("buys", buys)
@@ -93,6 +95,7 @@ class SaveData(var playerId: String, var name: String, var createdAt: Long) {
             d.tapLevel = o.optInt("tap", 0).coerceIn(0, 1000)
             d.taps = o.optLong("taps", 0L).coerceAtLeast(0L)
             d.crowns = o.optInt("crowns", 0).coerceIn(0, 1000000)
+            d.story = o.optInt("story", 0).coerceIn(0, 255)
             d.life = if (o.has("life")) fin(o.optDouble("life", 0.0)) else d.totalEarned
             d.lastSeen = o.optLong("seen", 0L)
             d.tut = o.optInt("tut", 5).coerceIn(0, 5)
