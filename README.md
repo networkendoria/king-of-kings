@@ -3,7 +3,9 @@
 Kapıcıdan Kralın Kralı'na uzanan, Android için geliştirilen Türkçe idle (tıklama) oyunu.
 Android çerçevesiyle (AndroidX/Compose yok) Kotlin ile yazıldı; ekranlar kod içinde çizilir.
 
-## Şu an oyunda olanlar (v0.5)
+## Şu an oyunda olanlar (v0.5.2)
+
+- **Saat koruması (v0.5.2):** Telefonun saatini değiştirerek hile yapılamaz. Çevrimdışı kazanç, açılıştan beri geçen süre sayacıyla hesaplanır; telefon yeniden başlatılırsa internetten gerçek saat doğrulanır (fark 5 dk üzeriyse o seferlik kazanç verilmez, internet yoksa en fazla 30 dk). Günlük görevler ve karton bekleme süresi de güvenilir saati kullanır.
 
 - **Rütbeler:** Kapıcı (Apartman), Çöpçü (Sokak), Pazar Esnafı (Pazar Yeri), Köy Muhtarı (Köy Meydanı). Gerçek terfi var: işler ve dokunma yükseltmesi sıfırlanır, kalıcı +%25 kazanç bonusu kazanılır.
 - **Taç (prestij):** Son rütbede hedefe ulaşınca Taç giyilir. Rütbe Kapıcı'ya döner; her Taç kalıcı +%50 kazanç verir. Bir turda ne kadar çok kazanırsan o kadar çok Taç alırsın.

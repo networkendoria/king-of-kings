@@ -526,6 +526,8 @@ class MainActivity : Activity() {
 
     private fun applyLoaded(d: SaveData) {
         d.lastSeen = System.currentTimeMillis() // yüklenen kod için çevrimdışı kazanç verilmez
+        d.tElapsed = android.os.SystemClock.elapsedRealtime()
+        d.tBoot = TimeGuard.bootCount(this)
         store.save(d)
         startGame(d, false)
         overlay.toast("İlerleme yüklendi. Hoş geldin " + d.name + "!")
@@ -578,9 +580,46 @@ class MainActivity : Activity() {
         )
     }
 
+    private var offlineBusy = false
+
     private fun applyOffline() {
         val g = game ?: return
-        val e = g.applyOffline(System.currentTimeMillis())
+        if (offlineBusy) return
+        val r0 = TimeGuard.offline(this, g.save, 0L)
+        val sameBoot = TimeGuard.bootCount(this) == g.save.tBoot && g.save.tElapsed > 0L &&
+            android.os.SystemClock.elapsedRealtime() >= g.save.tElapsed
+        if (sameBoot) {
+            finishOffline(g, r0)
+            return
+        }
+        // Telefon yeniden başlatılmış (ya da eski kayıt): gerçek saati internetten doğrula
+        offlineBusy = true
+        Thread {
+            val srv = TimeGuard.fetchServerTime()
+            ui.post {
+                offlineBusy = false
+                if (game === g) {
+                    val r = TimeGuard.offline(this, g.save, srv)
+                    if (srv > 0L) TimeGuard.setAnchor(srv)
+                    finishOffline(g, r)
+                }
+            }
+        }.start()
+    }
+
+    private fun finishOffline(g: Game, r: TimeGuard.Result) {
+        g.rollDay(TimeGuard.now(this, g.save))
+        if (r.skew) {
+            overlay.modal(
+                "Telefon saatin yanlış görünüyor",
+                "Telefonunun saati gerçek saatten farklı. Bu yüzden bu seferlik çevrimdışı kazanç verilmedi. Saati otomatik ayara alırsan sorun kalkar.",
+                Overlay.Btn("Tamam")
+            )
+            saveNow()
+            return
+        }
+        val e = g.applyOffline(r.seconds)
+        saveNow()
         if (e > 0.0) {
             Sfx.play(Sfx.COIN, 0.6f, 1f)
             overlay.modal(
@@ -596,7 +635,7 @@ class MainActivity : Activity() {
     private fun startGame(s: SaveData, offline: Boolean = true) {
         val g = Game(s)
         game = g
-        g.rollDay(System.currentTimeMillis())
+        g.rollDay(TimeGuard.now(this, s))
         buyMode = 1
         tab = 0
         lastStep = -1
@@ -774,7 +813,10 @@ class MainActivity : Activity() {
 
     // ---------- karton ----------
 
-    private fun cooldownLeft(): Long = settings.getLong("karton_next", 0L) - System.currentTimeMillis()
+    private fun cooldownLeft(): Long {
+        val g = game ?: return 0L
+        return settings.getLong("karton_next", 0L) - TimeGuard.now(this, g.save)
+    }
 
     private fun showCardboard() {
         val g = game ?: return
@@ -870,7 +912,7 @@ class MainActivity : Activity() {
     }
 
     private fun startCardScene(g: Game, drawn: SignBoard, saved: View) {
-        settings.edit().putLong("karton_next", System.currentTimeMillis() + 5L * 60_000L).apply()
+        settings.edit().putLong("karton_next", TimeGuard.now(this, g.save) + 5L * 60_000L).apply()
         val p = 0.2f + 0.6f * drawn.quality()
         val chance = if (p < 0.15f) 0.15f else if (p > 0.85f) 0.85f else p
         val base = maxOf(8.0, g.incomePerSec() * 6.0 + g.tapValue() * 8.0)
@@ -1536,7 +1578,7 @@ class MainActivity : Activity() {
             return
         }
         val s = g.save
-        g.rollDay(System.currentTimeMillis())
+        g.rollDay(TimeGuard.now(this, s))
 
         // öğretici ilerlemesi
         val firstCost = g.rank.gens[0].baseCost

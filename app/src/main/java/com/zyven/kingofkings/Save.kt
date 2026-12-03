@@ -29,7 +29,9 @@ class SaveData(var playerId: String, var name: String, var createdAt: Long) {
     var crowns = 0
     var story = 0          // görülen hikâye sahneleri (bit 0: Çöpçü'de karton bulma)
     var life = 0.0         // son Taç'tan beri kazanılan toplam para (Taç kazancını belirler)
-    var lastSeen = 0L
+    var lastSeen = 0L      // güvenilir zaman damgası (ms)
+    var tElapsed = 0L      // kayıt anındaki açılıştan beri geçen süre (saat koruması)
+    var tBoot = 0          // kayıt anındaki telefon açılış sayısı
 
     // v2 alanları
     var tut = 5            // öğretici adımı (0-4 sürüyor, 5 bitti). Eski kayıtlar bitmiş sayılır.
@@ -57,6 +59,8 @@ class SaveData(var playerId: String, var name: String, var createdAt: Long) {
         o.put("life", life)
         o.put("story", story)
         o.put("seen", lastSeen)
+        o.put("tel", tElapsed)
+        o.put("tbt", tBoot)
         o.put("tut", tut)
         o.put("buys", buys)
         o.put("qdone", qDone)
@@ -98,6 +102,8 @@ class SaveData(var playerId: String, var name: String, var createdAt: Long) {
             d.story = o.optInt("story", 0).coerceIn(0, 255)
             d.life = if (o.has("life")) fin(o.optDouble("life", 0.0)) else d.totalEarned
             d.lastSeen = o.optLong("seen", 0L)
+            d.tElapsed = o.optLong("tel", 0L).coerceAtLeast(0L)
+            d.tBoot = o.optInt("tbt", 0)
             d.tut = o.optInt("tut", 5).coerceIn(0, 5)
             d.buys = o.optLong("buys", 0L).coerceAtLeast(0L)
             d.qDone = o.optLong("qdone", 0L).coerceAtLeast(0L)
@@ -118,6 +124,7 @@ class SaveData(var playerId: String, var name: String, var createdAt: Long) {
 
 /** Cihazda kayıt saklama. */
 class SaveStore(context: Context) {
+    private val ctx = context.applicationContext
     private val prefs = context.getSharedPreferences("kk_save", Context.MODE_PRIVATE)
 
     fun load(): SaveData? {
@@ -130,7 +137,7 @@ class SaveStore(context: Context) {
     }
 
     fun save(d: SaveData) {
-        d.lastSeen = System.currentTimeMillis()
+        TimeGuard.stamp(ctx, d)
         prefs.edit().putString("save", d.toJson().toString()).apply()
     }
 

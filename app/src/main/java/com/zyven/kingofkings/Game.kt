@@ -218,7 +218,7 @@ class Game(val save: SaveData) {
     fun rollDay(nowMs: Long) {
         val off = java.util.TimeZone.getDefault().getOffset(nowMs)
         val day = ((nowMs + off) / 86_400_000L).toInt()
-        if (save.dayKey != day) {
+        if (day > save.dayKey) {
             save.dayKey = day
             save.dTaps = 0L
             save.dBuys = 0L
@@ -228,10 +228,8 @@ class Game(val save: SaveData) {
     }
 
     /** Oyun kapalıyken geçen süre için kazanç (en fazla 2 saat). Kazanılan parayı döndürür. */
-    fun applyOffline(nowMs: Long): Double {
-        val seen = save.lastSeen
-        if (seen <= 0L) return 0.0
-        var s = (nowMs - seen) / 1000.0
+    fun applyOffline(seconds: Double): Double {
+        var s = seconds
         if (s < 60.0) return 0.0
         if (s > OFFLINE_CAP_SEC) s = OFFLINE_CAP_SEC
         val inc = incomePerSec()
