@@ -43,7 +43,7 @@ private const val KOD_BILGI =
         "• Kod, kopyaladığın andaki ilerlemeyi içerir. Çok ilerledikten sonra Menü'den yeni kod kopyala.\n" +
         "• Kodu güvenli bir yere kaydet (notlar, kendine mesaj).\n" +
         "• Kodu kimseyle paylaşma: kodu bilen biri ilerlemeni yükleyebilir.\n" +
-        "• Oyunu güncellerken şimdilik şu sırayı izle: önce kodu kopyala, eski oyunu sil, yeni sürümü kur, kodu gir. Silmeden güncelleme ileride gelecek.\n" +
+        "• Oyunu güncellerken silmene gerek yok: yeni sürümü üstüne kurman yeterli, ilerleme korunur. Yine de büyük bir güncellemeden önce kodunu kopyalaman iyi olur.\n" +
         "• Kodu kaybedersen ilerlemeni geri getirmeyi garanti edemeyiz."
 
 class MainActivity : Activity() {
@@ -986,7 +986,7 @@ class MainActivity : Activity() {
                 if (latest != null && latest > cur) {
                     overlay.modal(
                         "Yeni sürüm hazır!",
-                        "Oyunun yeni bir sürümü yayınlandı. Önce Menü'den kayıt kodunu kopyala. İndir'e dokun, inen dosyayı aç. Telefon \"üstüne kurulamıyor\" derse eski oyunu sil, yeni sürümü kur ve kodu gir.",
+                        "Oyunun yeni bir sürümü yayınlandı. İndir'e dokun, inen dosyayı aç ve Güncelle de. İlerlemen silinmez.",
                         Overlay.Btn("İndir") {
                             try {
                                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Updater.APK)))
