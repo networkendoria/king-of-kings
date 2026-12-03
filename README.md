@@ -12,7 +12,7 @@ Android çerçevesiyle (AndroidX/Compose yok) Kotlin ile yazıldı; ekranlar kod
 - **Ekonomi:** Her rütbede 5 iş, 25/50/100/200/400 adette ×2 çarpan, dokunma yükseltmesi (40 seviye). Terfi hedefleri: 2,5M / 6M / 18M / 40M.
 - **Öğretici:** Karartılmış ekranda sadece dokunulacak yer parlak kalır; menüler sırayla açılır.
 - **Görevler:** 3 günlük görev ve 15 kalıcı hedef (rütbe ve Taç görevleri dahil), para ödüllü.
-- **Çevrimdışı kazanç:** Kapalıyken en fazla 2 saatlik kazanç; kasa dolunca ve belirli aralıklarla bildirim (22:00–09:00 arası sessiz). Bildirim metni rütbenin karakterine göre değişir.
+- **Çevrimdışı kazanç:** Kapalıyken her saniye için sabit ₺2 (çalışan/çarpan etkilemez, en fazla 24 saat); belirli aralıklarla hatırlatma bildirimi (22:00–09:00 arası sessiz). Bildirim metni rütbenin karakterine göre değişir.
 - **Canlı sahne:** Karakter konuşma balonları, rastgele altın bahşiş olayı.
 - **Çöpçü hikâye sahnesi:** Çöpçü'ye geçince kısa bir animasyon oynar: çöpün arasında bir karton bulunur. Karton Levha ancak bu sahneden sonra açılır.
 - **Karton Levha (demo):** Sadece Çöpçü rütbesinde, sahneden sonra. Kartona parmakla çiz; sade ve net çizim daha çok yardım getirir, karalama işe yaramaz. 5 dakikada bir.

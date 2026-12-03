@@ -21,7 +21,7 @@ class ReminderReceiver : BroadcastReceiver() {
         val titles = arrayOf(
             who + " sıkıldı",
             who + " seni bekliyor!",
-            "Kasan doldu!",
+            "Çalışanların seni özledi",
             who + " seni özledi",
             "Çalışanların seni bekliyor",
             "Günlük görevler yenilendi!"
@@ -50,8 +50,8 @@ class ReminderReceiver : BroadcastReceiver() {
                 "Çalışanlar mola verdi, yeni emirlerini bekliyor."
             ),
             arrayOf(
-                "Çalışanların 2 saatlik kazancı birikti. Gel ve topla.",
-                "Kasa ağzına kadar dolu! Gel, paraları topla."
+                "Biraz oldu, işler seni bekliyor. Gel, bir bak.",
+                "Biriken kazancını almaya gel."
             ),
             arrayOf(
                 "Biraz uzun oldu. Terfiye yaklaşıyorsun, bir uğra!",
@@ -59,7 +59,7 @@ class ReminderReceiver : BroadcastReceiver() {
             ),
             arrayOf(
                 "Dün başladığın iş yarım kaldı. Gel, kazancını gör.",
-                "Bugün de çalıştık, kasa hazır. Gel ve topla."
+                "Bugün de çalıştık. Gel, kazancını gör."
             ),
             arrayOf(
                 "Bugünün görevleri seni bekliyor. Ödülleri kaçırma!",
@@ -119,7 +119,7 @@ object Reminder {
     }
 
     /**
-     * Oyundan çıkınca sırayla: 20 dk, 1 sa, 2 sa (kasa dolu), 4 sa, 8 sa, 24 sa sonra.
+     * Oyundan çıkınca sırayla: 20 dk, 1 sa, 2 sa, 4 sa, 8 sa, 24 sa sonra.
      * Sessiz saate (22:00-09:00) denk gelenler atlanır; sadece ilki sabah 09:00'a kaydırılır.
      */
     fun scheduleAll(ctx: Context) {

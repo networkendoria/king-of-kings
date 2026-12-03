@@ -570,8 +570,8 @@ class MainActivity : Activity() {
         if (settings.getBoolean("asked_notif", false)) return
         settings.edit().putBoolean("asked_notif", true).apply()
         overlay.modal(
-            "Kasan dolunca haber vereyim mi?",
-            "Oyunu kapattığında çalışanların en fazla 2 saatlik kazanç biriktirir. Kasa dolunca sana bildirim gönderirim. İstediğin zaman Menü'den kapatabilirsin.",
+            "Sana haber vereyim mi?",
+            "Oyunu kapattığında her saniye için biraz kazanç birikir. Uzun süre uzak kalırsan sana hatırlatma bildirimi gönderirim. İstediğin zaman Menü'den kapatabilirsin.",
             Overlay.Btn("Evet, haber ver") {
                 notifOn = true
                 requestNotifPermission()
@@ -624,7 +624,7 @@ class MainActivity : Activity() {
             Sfx.play(Sfx.COIN, 0.6f, 1f)
             overlay.modal(
                 "Hoş geldin!",
-                "Sen yokken çalışanların ₺" + Fmt.money(e) + " kazandı.\n(En fazla 2 saatlik kazanç birikir.)",
+                "Sen yokken çalışanların ₺" + Fmt.money(e) + " kazandı.\n(Oyun kapalıyken her saniye için ₺2 birikir.)",
                 Overlay.Btn("Harika")
             )
         }

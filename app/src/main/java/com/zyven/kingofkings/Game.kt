@@ -163,7 +163,8 @@ class Game(val save: SaveData) {
         const val MODE_MAX = -1
         val MILESTONES = intArrayOf(25, 50, 100, 200, 400)
         const val TAP_BASE_COST = 100.0
-        const val OFFLINE_CAP_SEC = 7200.0
+        const val OFFLINE_CAP_SEC = 86_400.0   // en fazla 24 saat sayılır
+        const val OFFLINE_PER_SEC = 2.0        // oyun kapalıyken her saniye için sabit kazanç (₺)
         const val TAP_COST_GROWTH = 2.6
         const val TAP_MAX_LEVEL = 40
         const val CROWN_BONUS = 0.5
@@ -227,14 +228,12 @@ class Game(val save: SaveData) {
         }
     }
 
-    /** Oyun kapalıyken geçen süre için kazanç (en fazla 2 saat). Kazanılan parayı döndürür. */
+    /** Oyun kapalıyken geçen süre için kazanç (her saniye için sabit ₺; çalışan sayısı ya da çarpanlar etkilemez). Kazanılan parayı döndürür. */
     fun applyOffline(seconds: Double): Double {
         var s = seconds
         if (s < 60.0) return 0.0
         if (s > OFFLINE_CAP_SEC) s = OFFLINE_CAP_SEC
-        val inc = incomePerSec()
-        if (inc <= 0.0) return 0.0
-        val v = inc * s
+        val v = OFFLINE_PER_SEC * s
         add(v)
         return v
     }
