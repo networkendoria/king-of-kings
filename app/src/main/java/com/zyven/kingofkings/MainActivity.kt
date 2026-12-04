@@ -1021,26 +1021,59 @@ class MainActivity : Activity() {
         }
     }
 
+    private var updating = false
+
     private fun checkUpdate(manual: Boolean) {
+        if (updating) return
         Thread {
-            val latest = Updater.latestBuild()
+            val info = Updater.latest()
             runOnUiThread {
                 val cur = versionCodeNow() - 100
-                if (latest != null && latest > cur) {
-                    overlay.modal(
-                        "Yeni sürüm hazır!",
-                        "Oyunun yeni bir sürümü yayınlandı. İndir'e dokun, inen dosyayı aç ve Güncelle de. İlerlemen silinmez.",
-                        Overlay.Btn("İndir") {
-                            try {
-                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Updater.APK)))
-                            } catch (e: Exception) {
-                                overlay.toast("Tarayıcı açılamadı")
-                            }
-                        },
-                        Overlay.Btn("Sonra")
-                    )
+                if (info != null && info.build > cur) {
+                    if (Updater.isUnmetered(this)) {
+                        // Wi-Fi: sormadan indir. Aynı sürüm için otomatik deneme bir kez yapılır (menüden her zaman elle denenir).
+                        val last = settings.getInt("upd_auto_build", 0)
+                        if (manual || last != info.build) {
+                            settings.edit().putInt("upd_auto_build", info.build).apply()
+                            startUpdate(true)
+                        }
+                    } else {
+                        val mb = if (info.size > 0L) " (yaklaşık " + (info.size / 1_048_576L + 1L) + " MB)" else ""
+                        overlay.modal(
+                            "Yeni sürüm hazır!",
+                            "Şu an mobil veri kullanıyorsun. Güncelleme" + mb + " mobil veriyle inecek. İlerlemen silinmez.",
+                            Overlay.Btn("Mobil veriyle indir") { startUpdate(false) },
+                            Overlay.Btn("Wi-Fi'de güncelle")
+                        )
+                    }
                 } else if (manual) {
-                    overlay.toast(if (latest == null) "Güncelleme kontrol edilemedi" else "Oyun güncel")
+                    overlay.toast(if (info == null) "Güncelleme kontrol edilemedi" else "Oyun güncel")
+                }
+            }
+        }.start()
+    }
+
+    /** Güncellemeyi indirir ve sistem kurulum ekranını açar. */
+    private fun startUpdate(quiet: Boolean) {
+        if (updating) return
+        updating = true
+        overlay.toast("Güncelleme indiriliyor…")
+        val appCtx = applicationContext
+        Thread {
+            val f = Updater.download(appCtx)
+            runOnUiThread {
+                updating = false
+                if (f == null) {
+                    overlay.toast("Güncelleme indirilemedi")
+                } else if (!Updater.install(appCtx, f)) {
+                    // Kurucu açılamazsa eski yol: tarayıcıdan indir
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Updater.APK)))
+                    } catch (e: Exception) {
+                        overlay.toast("Güncelleme başlatılamadı")
+                    }
+                } else if (!quiet) {
+                    overlay.toast("İndirildi. Çıkan ekranda Güncelle'ye dokun")
                 }
             }
         }.start()
