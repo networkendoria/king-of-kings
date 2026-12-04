@@ -33,6 +33,7 @@ class GameView(context: Context, private val game: Game) : View(context) {
     /** Her dokunuşta çağrılır (ses vb. için). */
     var onTap: ((Double) -> Unit)? = null
     var onTouch: ((Long, Float, Float) -> Unit)? = null
+    var onMulti: (() -> Unit)? = null
     /** Etkinlik duraklatılınca oyun ilerlemesi durur. */
     var running = true
 
@@ -172,7 +173,8 @@ class GameView(context: Context, private val game: Game) : View(context) {
         val a = e.actionMasked
         if (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_POINTER_DOWN) {
             val idx = e.actionIndex
-            onTouch?.invoke(e.eventTime, e.getX(idx), e.getY(idx))
+            // Koruma yalnızca tek parmakla gelen dokunuşa bakar; çok parmaklı dokunuş robot sayılmaz
+            if (a == MotionEvent.ACTION_DOWN) onTouch?.invoke(e.eventTime, e.getX(idx), e.getY(idx)) else onMulti?.invoke()
             tapAt(e.getX(idx), e.getY(idx))
         }
         return true

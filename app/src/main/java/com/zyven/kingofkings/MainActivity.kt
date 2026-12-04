@@ -1169,6 +1169,7 @@ class MainActivity : Activity() {
         }
         gv = view
         view.onTouch = { tm, x, y -> botCheck(tm, x, y) }
+        view.onMulti = { tapGuard?.reset() }
         view.onBonus = { _ ->
             Sfx.play(Sfx.COIN, 0.6f, 1.1f)
             saveNow()
@@ -1680,8 +1681,8 @@ class MainActivity : Activity() {
     private fun botCheck(tm: Long, x: Float, y: Float) {
         val tg = tapGuard ?: TapGuard(this).also { tapGuard = it }
         val now = android.os.SystemClock.uptimeMillis()
-        if (botStage != 0 && now - botLastHit > 120_000L) {
-            botStage = 0 // 2 dakika temiz geçtiyse sıfırla
+        if (botStage != 0 && now - botLastHit > 20_000L) {
+            botStage = 0 // 20 saniye temiz geçtiyse koruma başa döner (hep çalışır)
         }
         if (!tg.record(tm, x, y)) return
         botLastHit = now
