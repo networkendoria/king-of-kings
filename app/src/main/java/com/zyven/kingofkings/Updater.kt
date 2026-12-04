@@ -88,7 +88,7 @@ object Updater {
     }
 
     /** İndirilen APK'yı sistem kurucusuna verir (kullanıcı "Güncelle"ye basar). */
-    fun install(ctx: Context, apk: File): Boolean {
+    fun install(ctx: Context, apk: File): String? {
         try {
             val pi = ctx.packageManager.packageInstaller
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
@@ -102,9 +102,9 @@ object Updater {
             val pend = PendingIntent.getBroadcast(ctx, id, Intent(ctx, InstallReceiver::class.java), flags)
             session.commit(pend.intentSender)
             session.close()
-            return true
+            return null
         } catch (e: Throwable) {
-            return false
+            return e.javaClass.simpleName + ": " + (e.message ?: "").take(80)
         }
     }
 }

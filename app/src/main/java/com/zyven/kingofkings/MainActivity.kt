@@ -1064,16 +1064,25 @@ class MainActivity : Activity() {
             runOnUiThread {
                 updating = false
                 if (f == null) {
-                    overlay.toast("Güncelleme indirilemedi")
-                } else if (!Updater.install(appCtx, f)) {
-                    // Kurucu açılamazsa eski yol: tarayıcıdan indir
-                    try {
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Updater.APK)))
-                    } catch (e: Exception) {
-                        overlay.toast("Güncelleme başlatılamadı")
+                    overlay.toast("Güncelleme indirilemedi (internet ya da GitHub sorunu)")
+                } else {
+                    val err = Updater.install(appCtx, f)
+                    if (err != null) {
+                        overlay.modal(
+                            "Güncelleme kurulamadı",
+                            "Uygulama içi kurulum başlatılamadı.\n\nHata: " + err + "\n\nİstersen tarayıcıyla indirebilirsin.",
+                            Overlay.Btn("Tarayıcıyla indir") {
+                                try {
+                                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Updater.APK)))
+                                } catch (e: Exception) {
+                                    overlay.toast("Tarayıcı açılamadı")
+                                }
+                            },
+                            Overlay.Btn("Kapat")
+                        )
+                    } else if (!quiet) {
+                        overlay.toast("İndirildi. Çıkan ekranda Güncelle'ye dokun")
                     }
-                } else if (!quiet) {
-                    overlay.toast("İndirildi. Çıkan ekranda Güncelle'ye dokun")
                 }
             }
         }.start()
