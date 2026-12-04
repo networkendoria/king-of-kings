@@ -1828,7 +1828,7 @@ class MainActivity : Activity() {
         box.addView(row, LinearLayout.LayoutParams(MATCH, WRAP))
         overlay.modalView(
             T("Profilini düzenle"), box,
-            Overlay.Btn(T("Kaydet"), {
+            Overlay.Btn(T("Kaydet"), action = {
                 val raw = et.text.toString().trim()
                 g.save.name = raw
                 g.save.avatar = pick
@@ -1836,7 +1836,7 @@ class MainActivity : Activity() {
                 showGame(g)
                 showTab(4)
                 overlay.toast(T("Profil güncellendi"))
-            }, {
+            }, check = {
                 val raw = et.text.toString().trim()
                 if (!NAME_RE.matches(raw)) {
                     err.text = T("İsim 3-16 karakter olmalı; sadece harf, rakam, boşluk ve _ kullanabilirsin.")

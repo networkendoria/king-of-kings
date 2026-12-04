@@ -507,7 +507,7 @@ class MaxHeightScroll(ctx: Context, private val maxH: Int) : ScrollView(ctx) {
 
 /** Oyunun kendi uyarı ve bilgi pencereleri (Android'in hazır pencereleri kullanılmaz). */
 class Overlay(private val ctx: Context, private val host: FrameLayout) {
-    class Btn(val label: String, val action: (() -> Unit)? = null, val check: (() -> Boolean)? = null)
+    class Btn(val label: String, val check: (() -> Boolean)? = null, val action: (() -> Unit)? = null)
 
     private val modals = ArrayList<View>()
     private var toastView: View? = null
