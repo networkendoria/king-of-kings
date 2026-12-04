@@ -16,54 +16,55 @@ private const val CHANNEL = "kasa"
 /** Oyun kapalıyken gönderilen hatırlatma bildirimleri (karakterin ağzından, abartısız). */
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        Lang.load(context)
         val kind = intent.getIntExtra("kind", 0)
         val who = context.getSharedPreferences("kk_settings", Context.MODE_PRIVATE).getString("char", "Kapıcı") ?: "Kapıcı"
         val titles = arrayOf(
-            who + " sıkıldı",
-            who + " seni bekliyor!",
-            "Çalışanların seni özledi",
-            who + " seni özledi",
-            "Çalışanların seni bekliyor",
-            "Günlük görevler yenilendi!"
+            T(who) + T(" sıkıldı"),
+            T(who) + T(" seni bekliyor!"),
+            T("Çalışanların seni özledi"),
+            T(who) + T(" seni özledi"),
+            T("Çalışanların seni bekliyor"),
+            T("Günlük görevler yenilendi!")
         )
         val texts = arrayOf(
             when (who) {
                 "Çöpçü" -> arrayOf(
-                    "Sokak sessiz, kutular bekliyor. Bir uğrar mısın?",
-                    "Çuvalım boş kaldı. Gel, yeni emirlerin var mı?"
+                    T("Sokak sessiz, kutular bekliyor. Bir uğrar mısın?"),
+                    T("Çuvalım boş kaldı. Gel, yeni emirlerin var mı?")
                 )
                 "Pazar Esnafı" -> arrayOf(
-                    "Tezgâh hazır ama müşteri bekliyor. Bir uğrar mısın?",
-                    "Teraziyi kurdum, emir bekliyorum. Gel bir bak."
+                    T("Tezgâh hazır ama müşteri bekliyor. Bir uğrar mısın?"),
+                    T("Teraziyi kurdum, emir bekliyorum. Gel bir bak.")
                 )
                 "Köy Muhtarı" -> arrayOf(
-                    "Çaylar soğudu, köylü dilekçesini bekliyor. Bir uğrar mısın?",
-                    "Meydan sakin, mühür masada. Gel, yeni emirlerin var mı?"
+                    T("Çaylar soğudu, köylü dilekçesini bekliyor. Bir uğrar mısın?"),
+                    T("Meydan sakin, mühür masada. Gel, yeni emirlerin var mı?")
                 )
                 else -> arrayOf(
-                    "Süpürgeyi elime aldım ama emir bekliyorum. Bir uğrar mısın?",
-                    "Merdivenler kendi kendine süpürülmüyor. Gel, yeni emirlerin var mı?"
+                    T("Süpürgeyi elime aldım ama emir bekliyorum. Bir uğrar mısın?"),
+                    T("Merdivenler kendi kendine süpürülmüyor. Gel, yeni emirlerin var mı?")
                 )
             },
             arrayOf(
-                "Biriken kazancın hazır. Gel, bir bakalım.",
-                "Çalışanlar mola verdi, yeni emirlerini bekliyor."
+                T("Biriken kazancın hazır. Gel, bir bakalım."),
+                T("Çalışanlar mola verdi, yeni emirlerini bekliyor.")
             ),
             arrayOf(
-                "Biraz oldu, işler seni bekliyor. Gel, bir bak.",
-                "Biriken kazancını almaya gel."
+                T("Biraz oldu, işler seni bekliyor. Gel, bir bak."),
+                T("Biriken kazancını almaya gel.")
             ),
             arrayOf(
-                "Biraz uzun oldu. Terfiye yaklaşıyorsun, bir uğra!",
-                "Hikâye seni bekliyor. Kaldığın yerden devam edelim."
+                T("Biraz uzun oldu. Terfiye yaklaşıyorsun, bir uğra!"),
+                T("Hikâye seni bekliyor. Kaldığın yerden devam edelim.")
             ),
             arrayOf(
-                "Dün başladığın iş yarım kaldı. Gel, kazancını gör.",
-                "Bugün de çalıştık. Gel, kazancını gör."
+                T("Dün başladığın iş yarım kaldı. Gel, kazancını gör."),
+                T("Bugün de çalıştık. Gel, kazancını gör.")
             ),
             arrayOf(
-                "Bugünün görevleri seni bekliyor. Ödülleri kaçırma!",
-                "Yeni gün, yeni görevler. Terfi yolunda bir adım daha."
+                T("Bugünün görevleri seni bekliyor. Ödülleri kaçırma!"),
+                T("Yeni gün, yeni görevler. Terfi yolunda bir adım daha.")
             )
         )
         val k = if (kind in 0..5) kind else 0
@@ -72,7 +73,7 @@ class ReminderReceiver : BroadcastReceiver() {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) {
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Hatırlatmalar", NotificationManager.IMPORTANCE_DEFAULT)
+                NotificationChannel(CHANNEL, T("Hatırlatmalar"), NotificationManager.IMPORTANCE_DEFAULT)
             )
         }
         val open = PendingIntent.getActivity(

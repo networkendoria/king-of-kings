@@ -507,7 +507,7 @@ class MaxHeightScroll(ctx: Context, private val maxH: Int) : ScrollView(ctx) {
 
 /** Oyunun kendi uyarı ve bilgi pencereleri (Android'in hazır pencereleri kullanılmaz). */
 class Overlay(private val ctx: Context, private val host: FrameLayout) {
-    class Btn(val label: String, val action: (() -> Unit)? = null)
+    class Btn(val label: String, val action: (() -> Unit)? = null, val check: (() -> Boolean)? = null)
 
     private val modals = ArrayList<View>()
     private var toastView: View? = null
@@ -553,6 +553,20 @@ class Overlay(private val ctx: Context, private val host: FrameLayout) {
     }
 
     fun modal(title: String, body: String, vararg buttons: Btn) {
+        val b = TextView(ctx)
+        b.text = body
+        b.textSize = 15f
+        b.setTextColor(Pal.TEXT)
+        b.setLineSpacing(0f, 1.15f)
+        val maxH = (ctx.resources.displayMetrics.heightPixels * 0.42f).toInt()
+        val sc = MaxHeightScroll(ctx, maxH)
+        sc.isVerticalScrollBarEnabled = false
+        sc.addView(b)
+        modalView(title, sc, *buttons)
+    }
+
+    /** Başlık, istediğin bir içerik görünümü ve düğmelerden oluşan pencere. */
+    fun modalView(title: String, content: View, vararg buttons: Btn) {
         val dim = FrameLayout(ctx)
         dim.setBackgroundColor(Color.argb(190, 0, 0, 0))
         dim.isClickable = true
@@ -572,22 +586,15 @@ class Overlay(private val ctx: Context, private val host: FrameLayout) {
         t.setPadding(ctx.dpi(12), ctx.dpi(8), ctx.dpi(12), ctx.dpi(11))
         card.addView(t, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        val b = TextView(ctx)
-        b.text = body
-        b.textSize = 15f
-        b.setTextColor(Pal.TEXT)
-        b.setLineSpacing(0f, 1.15f)
-        val maxH = (ctx.resources.displayMetrics.heightPixels * 0.42f).toInt()
-        val sc = MaxHeightScroll(ctx, maxH)
-        sc.isVerticalScrollBarEnabled = false
-        sc.addView(b)
         val slp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         slp.topMargin = ctx.dpi(14)
-        card.addView(sc, slp)
+        card.addView(content, slp)
 
         for ((i, bt) in buttons.withIndex()) {
             val ub = UiButton(ctx, bt.label, if (i == 0) FrameStyle.GOLD else FrameStyle.SLATE)
             ub.setOnClickListener {
+                val ck = bt.check
+                if (ck != null && !ck.invoke()) return@setOnClickListener
                 if (modals.remove(dim)) host.removeView(dim)
                 bt.action?.invoke()
             }
@@ -769,13 +776,172 @@ class ToggleRow(ctx: Context, title: String, desc: String, icon: Int) : LinearLa
     }
 }
 
-/** Sağ üstteki profil fotoğrafı (Subway Surfers tarzı): renkli arka plan önünde çöp adam portresi; dokununca Menü açılır. */
-class ProfileBox(ctx: Context) : View(ctx) {
-    /** 0 ya da 1: iki varsayılan çöp adam profilinden hangisi. */
-    var profile = 0
+/** Profil resimleri: iki çöp adam (0 erkek, 1 kız) ve taç çizimi. Hepsi kodla çizilir. */
+object AvatarArt {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val clip = Path()
+    private val r = RectF()
+    private val ink = Color.parseColor("#1B1B24")
+
+    private fun thick(c: Canvas, ctx: Context, x1: Float, y1: Float, x2: Float, y2: Float, w: Float, fill: Int) {
+        p.style = Paint.Style.STROKE
+        p.strokeCap = Paint.Cap.ROUND
+        p.color = ink
+        p.strokeWidth = w + ctx.dpf(3f)
+        c.drawLine(x1, y1, x2, y2, p)
+        p.color = fill
+        p.strokeWidth = w
+        c.drawLine(x1, y1, x2, y2, p)
+    }
+
+    /** (l, t, r, b) alanına, köşeleri yuvarlak bir portre çizer. */
+    fun portrait(c: Canvas, ctx: Context, l: Float, t: Float, rt: Float, b: Float, profile: Int) {
+        r.set(l, t, rt, b)
+        clip.reset()
+        clip.addRoundRect(r, ctx.dpf(9f), ctx.dpf(9f), Path.Direction.CW)
+        c.save()
+        c.clipPath(clip)
+
+        val girl = profile == 1
+        val skyTop = if (girl) Color.parseColor("#FFB46B") else Color.parseColor("#6EC3FF")
+        val skyBot = if (girl) Color.parseColor("#E5603A") else Color.parseColor("#2F7BD8")
+        val shirt = if (girl) Color.parseColor("#A25BD6") else Color.parseColor("#2FA86B")
+        p.style = Paint.Style.FILL
+        p.shader = LinearGradient(0f, t, 0f, b, skyTop, skyBot, Shader.TileMode.CLAMP)
+        c.drawRect(l, t, rt, b, p)
+        p.shader = null
+
+        val cx = (l + rt) / 2f
+        val ph = b - t
+        val pw = rt - l
+        val neckY = t + ph * 0.56f
+        thick(c, ctx, cx, neckY, cx, b + ph * 0.1f, pw * 0.22f, shirt)
+        thick(c, ctx, cx, neckY + ph * 0.10f, cx - pw * 0.40f, b + ph * 0.05f, pw * 0.13f, shirt)
+        thick(c, ctx, cx, neckY + ph * 0.10f, cx + pw * 0.40f, b + ph * 0.05f, pw * 0.13f, shirt)
+        val hr = pw * 0.27f
+        val hy = t + ph * 0.34f
+        val hair = Color.parseColor("#5A3418")
+        if (girl) {
+            // arkadaki saç ve at kuyruğu
+            p.style = Paint.Style.FILL
+            p.color = hair
+            c.drawCircle(cx, hy - hr * 0.05f, hr * 1.12f, p)
+            r.set(cx + hr * 0.7f, hy - hr * 0.2f, cx + hr * 1.75f, hy + hr * 1.25f)
+            c.drawOval(r, p)
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = ctx.dpf(2f)
+            p.color = ink
+            c.drawOval(r, p)
+        }
+        p.style = Paint.Style.FILL
+        p.color = Color.parseColor("#FFE2B8")
+        c.drawCircle(cx, hy, hr, p)
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = ctx.dpf(2.2f)
+        p.color = ink
+        c.drawCircle(cx, hy, hr, p)
+        if (girl) {
+            // kâkül
+            p.style = Paint.Style.FILL
+            p.color = hair
+            r.set(cx - hr * 1.02f, hy - hr * 1.02f, cx + hr * 1.02f, hy + hr * 0.5f)
+            c.drawArc(r, 185f, 170f, true, p)
+        }
+        // yüz
+        p.style = Paint.Style.FILL
+        p.color = ink
+        c.drawCircle(cx - hr * 0.38f, hy + hr * 0.05f, hr * 0.11f, p)
+        c.drawCircle(cx + hr * 0.38f, hy + hr * 0.05f, hr * 0.11f, p)
+        p.style = Paint.Style.STROKE
+        p.strokeCap = Paint.Cap.ROUND
+        p.strokeWidth = ctx.dpf(2f)
+        r.set(cx - hr * 0.45f, hy + hr * 0.08f, cx + hr * 0.45f, hy + hr * 0.66f)
+        c.drawArc(r, 20f, 140f, false, p)
+        if (girl) {
+            // pembe fiyonk
+            p.style = Paint.Style.FILL
+            p.color = Color.parseColor("#FF6FA8")
+            val bx = cx + hr * 0.95f
+            val by = hy - hr * 0.55f
+            r.set(bx - hr * 0.55f, by - hr * 0.28f, bx, by + hr * 0.28f)
+            c.drawOval(r, p)
+            r.set(bx, by - hr * 0.28f, bx + hr * 0.55f, by + hr * 0.28f)
+            c.drawOval(r, p)
+            p.color = Color.parseColor("#D8322B")
+            c.drawCircle(bx, by, hr * 0.14f, p)
+        }
+        c.restore()
+    }
+
+    /** Sol üst köşeye eğik altın taç. (x, y) tacın sol üst noktası, s genişliği. */
+    fun crown(c: Canvas, ctx: Context, x: Float, y: Float, s: Float) {
+        c.save()
+        c.rotate(-20f, x + s / 2f, y + s / 2f)
+        val h = s * 0.8f
+        val path = Path()
+        path.moveTo(x, y + h)
+        path.lineTo(x, y + h * 0.25f)
+        path.lineTo(x + s * 0.25f, y + h * 0.58f)
+        path.lineTo(x + s * 0.5f, y)
+        path.lineTo(x + s * 0.75f, y + h * 0.58f)
+        path.lineTo(x + s, y + h * 0.25f)
+        path.lineTo(x + s, y + h)
+        path.close()
+        p.style = Paint.Style.FILL
+        p.color = Color.parseColor("#FFD66E")
+        c.drawPath(path, p)
+        p.style = Paint.Style.STROKE
+        p.strokeJoin = Paint.Join.ROUND
+        p.strokeWidth = ctx.dpf(2f)
+        p.color = Color.parseColor("#6B3F0A")
+        c.drawPath(path, p)
+        p.style = Paint.Style.FILL
+        p.color = Color.parseColor("#E24B3B")
+        c.drawCircle(x + s * 0.5f, y + h * 0.72f, s * 0.07f, p)
+        c.restore()
+    }
+}
+
+/** Profil resmi çerçevesi: Menü'deki kart ve seçim ekranı için. */
+class AvatarView(ctx: Context, var profile: Int, var crowned: Boolean, private val w: Int, private val h: Int) : View(ctx) {
+    var selectedFrame = false
         set(v) {
             field = v
             invalidate()
+        }
+    private val bg = BevelDrawable(ctx, FrameStyle.GOLD, 14f, false, 3f)
+    private val bgSel = BevelDrawable(ctx, FrameStyle.GOOD, 14f, false, 3f)
+
+    override fun onMeasure(a: Int, b: Int) {
+        setMeasuredDimension(context.dpi(w), context.dpi(h))
+    }
+
+    override fun onDraw(c: Canvas) {
+        val fr = if (selectedFrame) bgSel else bg
+        fr.setBounds(0, 0, width, height)
+        fr.draw(c)
+        val m = context.dpf(5f)
+        AvatarArt.portrait(c, context, m, m, width - m, height - context.dpf(8f), profile)
+        if (crowned) AvatarArt.crown(c, context, context.dpf(1f), context.dpf(1f), width * 0.34f)
+    }
+}
+
+/** Sağ üstteki profil fotoğrafı (Subway Surfers tarzı): portre, seviye rozeti ve XP çubuğu; dokununca Menü açılır. */
+class ProfileBox(ctx: Context) : View(ctx) {
+    /** 0: erkek, 1: kız çöp adam. */
+    var profile = 0
+        set(v) {
+            if (v != field) {
+                field = v
+                invalidate()
+            }
+        }
+    var crowned = false
+        set(v) {
+            if (v != field) {
+                field = v
+                invalidate()
+            }
         }
     var open = false
         set(v) {
@@ -800,7 +966,6 @@ class ProfileBox(ctx: Context) : View(ctx) {
     private val frame = BevelDrawable(ctx, FrameStyle.GOLD, 14f, false, 3f)
     private val frameOpen = BevelDrawable(ctx, FrameStyle.GOOD, 14f, false, 3f)
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val clip = Path()
     private val r = RectF()
     private val pressedState = intArrayOf(android.R.attr.state_pressed)
     private val normalState = intArrayOf()
@@ -814,17 +979,6 @@ class ProfileBox(ctx: Context) : View(ctx) {
         return super.performClick()
     }
 
-    private fun thick(c: Canvas, x1: Float, y1: Float, x2: Float, y2: Float, w: Float, fill: Int) {
-        p.style = Paint.Style.STROKE
-        p.strokeCap = Paint.Cap.ROUND
-        p.color = Color.parseColor("#1B1B24")
-        p.strokeWidth = w + context.dpf(3f)
-        c.drawLine(x1, y1, x2, y2, p)
-        p.color = fill
-        p.strokeWidth = w
-        c.drawLine(x1, y1, x2, y2, p)
-    }
-
     override fun onDraw(c: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
@@ -833,62 +987,8 @@ class ProfileBox(ctx: Context) : View(ctx) {
         fr.setState(if (isPressed) pressedState else normalState)
         fr.draw(c)
 
-        // portre alanı: çerçevenin içi
         val m = context.dpf(5f)
-        val bot = h - context.dpf(24f)
-        r.set(m, m, w - m, bot)
-        clip.reset()
-        clip.addRoundRect(r, context.dpf(9f), context.dpf(9f), Path.Direction.CW)
-        c.save()
-        c.clipPath(clip)
-
-        val skyTop = if (profile == 0) Color.parseColor("#6EC3FF") else Color.parseColor("#FFB46B")
-        val skyBot = if (profile == 0) Color.parseColor("#2F7BD8") else Color.parseColor("#E5603A")
-        val shirt = if (profile == 0) Color.parseColor("#2FA86B") else Color.parseColor("#3F6FE0")
-        p.style = Paint.Style.FILL
-        p.shader = LinearGradient(0f, r.top, 0f, r.bottom, skyTop, skyBot, Shader.TileMode.CLAMP)
-        c.drawRect(r, p)
-        p.shader = null
-
-        val cx = w / 2f
-        val ph = r.height()
-        val pw = r.width()
-        // gövde ve kollar (çöp adam gibi kalın çizgiler)
-        val neckY = r.top + ph * 0.56f
-        thick(c, cx, neckY, cx, r.bottom + ph * 0.1f, pw * 0.22f, shirt)
-        thick(c, cx, neckY + ph * 0.10f, cx - pw * 0.40f, r.bottom + ph * 0.05f, pw * 0.13f, shirt)
-        thick(c, cx, neckY + ph * 0.10f, cx + pw * 0.40f, r.bottom + ph * 0.05f, pw * 0.13f, shirt)
-        // kafa
-        val hr = pw * 0.27f
-        val hy = r.top + ph * 0.34f
-        p.style = Paint.Style.FILL
-        p.color = Color.parseColor("#FFE2B8")
-        c.drawCircle(cx, hy, hr, p)
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = context.dpf(2.2f)
-        p.color = Color.parseColor("#1B1B24")
-        c.drawCircle(cx, hy, hr, p)
-        // yüz
-        p.style = Paint.Style.FILL
-        p.color = Color.parseColor("#1B1B24")
-        c.drawCircle(cx - hr * 0.38f, hy - hr * 0.05f, hr * 0.11f, p)
-        c.drawCircle(cx + hr * 0.38f, hy - hr * 0.05f, hr * 0.11f, p)
-        p.style = Paint.Style.STROKE
-        p.strokeCap = Paint.Cap.ROUND
-        p.strokeWidth = context.dpf(2f)
-        r.set(cx - hr * 0.45f, hy + hr * 0.02f, cx + hr * 0.45f, hy + hr * 0.62f)
-        c.drawArc(r, 20f, 140f, false, p)
-        if (profile == 1) {
-            // ikinci profil: kırmızı şapka
-            p.style = Paint.Style.FILL
-            p.color = Color.parseColor("#D8322B")
-            val ty = hy - hr * 0.55f
-            r.set(cx - hr * 1.0f, ty - hr * 0.75f, cx + hr * 1.0f, ty + hr * 0.5f)
-            c.drawArc(r, 180f, 180f, true, p)
-            r.set(cx - hr * 0.2f, ty - hr * 0.05f, cx + hr * 1.35f, ty + hr * 0.28f)
-            c.drawRoundRect(r, hr * 0.15f, hr * 0.15f, p)
-        }
-        c.restore()
+        AvatarArt.portrait(c, context, m, m, w - m, h - context.dpf(24f), profile)
 
         // XP çubuğu ve seviye rozeti
         val barH = context.dpf(9f)
@@ -917,15 +1017,18 @@ class ProfileBox(ctx: Context) : View(ctx) {
         p.textAlign = Paint.Align.CENTER
         p.textSize = context.dpf(if (level >= 100) 9f else 12f)
         c.drawText(level.toString(), bx, by + context.dpf(4.2f), p)
+        p.textAlign = Paint.Align.LEFT
+
+        if (crowned) AvatarArt.crown(c, context, context.dpf(1f), context.dpf(1f), w * 0.34f)
     }
 }
 
 /** Başarım rozeti: kazanıldıysa altın madalya, kazanılmadıysa gri ve kilitli. */
-class MedalView(ctx: Context, private val earned: Boolean) : View(ctx) {
+class MedalView(ctx: Context, private val earned: Boolean, private val sizeDp: Int = 46) : View(ctx) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
 
     override fun onMeasure(w: Int, h: Int) {
-        setMeasuredDimension(context.dpi(46), context.dpi(46))
+        setMeasuredDimension(context.dpi(sizeDp), context.dpi(sizeDp))
     }
 
     override fun onDraw(c: Canvas) {

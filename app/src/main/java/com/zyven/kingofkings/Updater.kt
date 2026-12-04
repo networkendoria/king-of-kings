@@ -113,6 +113,7 @@ object Updater {
 class InstallReceiver : BroadcastReceiver() {
     @Suppress("DEPRECATION")
     override fun onReceive(ctx: Context, intent: Intent) {
+        Lang.load(ctx)
         when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -1)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 val i = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
@@ -121,13 +122,13 @@ class InstallReceiver : BroadcastReceiver() {
                     try {
                         ctx.startActivity(i)
                     } catch (e: Exception) {
-                        Toast.makeText(ctx, "Kurulum ekranı açılamadı", Toast.LENGTH_LONG).show()
+                        Toast.makeText(ctx, T("Kurulum ekranı açılamadı"), Toast.LENGTH_LONG).show()
                     }
                 }
             }
             PackageInstaller.STATUS_SUCCESS -> {}
             PackageInstaller.STATUS_FAILURE_BLOCKED -> {
-                Toast.makeText(ctx, "Güncellemeyi kurmak için bu uygulamaya izin ver", Toast.LENGTH_LONG).show()
+                Toast.makeText(ctx, T("Güncellemeyi kurmak için bu uygulamaya izin ver"), Toast.LENGTH_LONG).show()
                 try {
                     ctx.startActivity(
                         Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + ctx.packageName))
@@ -136,7 +137,7 @@ class InstallReceiver : BroadcastReceiver() {
                 } catch (e: Exception) {
                 }
             }
-            else -> Toast.makeText(ctx, "Güncelleme kurulamadı. Menü'den tekrar dene", Toast.LENGTH_LONG).show()
+            else -> Toast.makeText(ctx, T("Güncelleme kurulamadı. Menü'den tekrar dene"), Toast.LENGTH_LONG).show()
         }
     }
 }

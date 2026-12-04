@@ -129,7 +129,7 @@ class GameView(context: Context, private val game: Game) : View(context) {
             if (nextSpeech <= 0f) {
                 val ls = game.rank.lines
                 if (ls.isNotEmpty()) {
-                    speech = ls[rng.nextInt(ls.size)]
+                    speech = T(ls[rng.nextInt(ls.size)])
                     speechLeft = 4f
                 }
                 nextSpeech = 12f + rng.nextFloat() * 10f
@@ -190,7 +190,7 @@ class GameView(context: Context, private val game: Game) : View(context) {
                 game.bonus(b)
                 bonusLife = 0f
                 onBonus?.invoke(b)
-                floaters.add(Floater(bonusX, bonusY - dp(20f), "Bahşiş +" + Fmt.money(b), 1.4f))
+                floaters.add(Floater(bonusX, bonusY - dp(20f), T("Bahşiş +") + Fmt.money(b), 1.4f))
                 for (k in 0 until 12) {
                     sparks.add(
                         Spark(
@@ -310,7 +310,7 @@ class GameView(context: Context, private val game: Game) : View(context) {
 
         text.color = gold
         text.textSize = sp(20f)
-        val rankLine = game.rank.name.uppercase() + "  ·  " + game.rank.place
+        val rankLine = T(game.rank.name).uppercase() + "  ·  " + T(game.rank.place)
         // sağ üstteki profil kutusuna çarpmasın: sığmıyorsa küçült
         val room = w - 2f * dp(80f)
         val tw = text.measureText(rankLine)
@@ -343,10 +343,10 @@ class GameView(context: Context, private val game: Game) : View(context) {
         text.textSize = sp(if (tut) 12f else 11f)
         text.typeface = Typeface.DEFAULT_BOLD
         val lab = if (tut) barText
-        else if (game.canCrown()) "Taç hazır: Geliştirme sekmesine dokun!"
-        else if (game.canPromote()) "Terfi hazır: Geliştirme sekmesine dokun!"
-        else if (!game.hasNextRank()) "Taç: %" + (p * 100f).toInt()
-        else "Terfi: " + game.rank.nextName + "  %" + (p * 100f).toInt()
+        else if (game.canCrown()) T("Taç hazır: Geliştirme sekmesine dokun!")
+        else if (game.canPromote()) T("Terfi hazır: Geliştirme sekmesine dokun!")
+        else if (!game.hasNextRank()) T("Taç: %") + (p * 100f).toInt()
+        else T("Terfi: ") + T(game.rank.nextName) + "  %" + (p * 100f).toInt()
         c.drawText(lab, cx, by + bh + dp(16f), text)
 
         // "Dokun" ipucu
@@ -354,7 +354,7 @@ class GameView(context: Context, private val game: Game) : View(context) {
             val hy = heroDst.top + bob - dp(14f) + sin(t * 5f) * dp(5f)
             text.color = Color.WHITE
             text.textSize = sp(20f)
-            c.drawText("Karaktere dokun!", cx, hy - dp(18f), text)
+            c.drawText(T("Karaktere dokun!"), cx, hy - dp(18f), text)
             arrow.reset()
             arrow.moveTo(cx - dp(12f), hy - dp(8f))
             arrow.lineTo(cx + dp(12f), hy - dp(8f))

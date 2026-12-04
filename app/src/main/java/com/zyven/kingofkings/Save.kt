@@ -33,6 +33,7 @@ class SaveData(var playerId: String, var name: String, var createdAt: Long) {
     var tElapsed = 0L      // kayıt anındaki açılıştan beri geçen süre (saat koruması)
     var tBoot = 0          // kayıt anındaki telefon açılış sayısı
     var tBootId = 0        // kayıt anındaki açılış kimliğinin özeti (varsa)
+    var avatar = 0         // profil resmi: 0 erkek, 1 kız çöp adam
     var ach = 0L           // kazanılan başarımlar (bit maskesi)
     var tUnver = 0.0       // internetle doğrulanmadan verilen çevrimdışı süre (sn)
 
@@ -67,6 +68,7 @@ class SaveData(var playerId: String, var name: String, var createdAt: Long) {
         o.put("tbi", tBootId)
         o.put("tun", tUnver)
         o.put("ach", ach)
+        o.put("av", avatar)
         o.put("tut", tut)
         o.put("buys", buys)
         o.put("qdone", qDone)
@@ -94,9 +96,9 @@ class SaveData(var playerId: String, var name: String, var createdAt: Long) {
 
         fun fromJson(o: JSONObject): SaveData {
             val ver = o.optInt("v", 0)
-            if (ver < 1 || ver > VERSION) throw IllegalArgumentException("Bu kod başka bir oyun sürümüne ait")
+            if (ver < 1 || ver > VERSION) throw IllegalArgumentException(T("Bu kod başka bir oyun sürümüne ait"))
             val id = o.optString("id", "")
-            if (id.length != 20) throw IllegalArgumentException("Kod bozuk")
+            if (id.length != 20) throw IllegalArgumentException(T("Kod bozuk"))
             val d = SaveData(id, cleanName(o.optString("name", "")), o.optLong("created", 0L))
             d.money = fin(o.optDouble("money", 0.0))
             d.runEarned = fin(o.optDouble("run", 0.0))
@@ -113,6 +115,7 @@ class SaveData(var playerId: String, var name: String, var createdAt: Long) {
             d.tBootId = o.optInt("tbi", 0)
             d.tUnver = fin(o.optDouble("tun", 0.0))
             d.ach = o.optLong("ach", 0L).coerceAtLeast(0L)
+            d.avatar = o.optInt("av", 0).coerceIn(0, 1)
             d.tut = o.optInt("tut", 5).coerceIn(0, 5)
             d.buys = o.optLong("buys", 0L).coerceAtLeast(0L)
             d.qDone = o.optLong("qdone", 0L).coerceAtLeast(0L)
@@ -201,11 +204,11 @@ object SaveCode {
     fun decode(text: String): CodeResult {
         var s = text.uppercase().filter { it.isLetterOrDigit() }
         s = s.replace('O', '0').replace('I', '1').replace('L', '1')
-        if (s.isEmpty()) return CodeResult.Err("Kod boş")
-        if (!s.startsWith(CODE_PREFIX)) return CodeResult.Err("Bu bir King of Kings kayıt kodu değil")
+        if (s.isEmpty()) return CodeResult.Err(T("Kod boş"))
+        if (!s.startsWith(CODE_PREFIX)) return CodeResult.Err(T("Bu bir King of Kings kayıt kodu değil"))
         val bytes = b32dec(s.substring(CODE_PREFIX.length))
-            ?: return CodeResult.Err("Koddaki bir karakter hatalı, tekrar kontrol et")
-        if (bytes.size < 8) return CodeResult.Err("Kod eksik, tamamını yapıştırdığından emin ol")
+            ?: return CodeResult.Err(T("Koddaki bir karakter hatalı, tekrar kontrol et"))
+        if (bytes.size < 8) return CodeResult.Err(T("Kod eksik, tamamını yapıştırdığından emin ol"))
         val n = bytes.size - 4
         val crc = CRC32()
         crc.update(bytes, 0, n)
@@ -213,15 +216,15 @@ object SaveCode {
             ((bytes[n + 1].toLong() and 0xFF) shl 16) or
             ((bytes[n + 2].toLong() and 0xFF) shl 8) or
             (bytes[n + 3].toLong() and 0xFF)
-        if (crc.value != expected) return CodeResult.Err("Kod hatalı ya da eksik. Tamamını doğru yapıştırdığından emin ol")
+        if (crc.value != expected) return CodeResult.Err(T("Kod hatalı ya da eksik. Tamamını doğru yapıştırdığından emin ol"))
         val comp = bytes.copyOfRange(0, n)
-        val raw = inflate(comp) ?: return CodeResult.Err("Kod bozuk")
+        val raw = inflate(comp) ?: return CodeResult.Err(T("Kod bozuk"))
         return try {
             CodeResult.Ok(SaveData.fromJson(JSONObject(String(raw, Charsets.UTF_8))))
         } catch (e: IllegalArgumentException) {
-            CodeResult.Err(e.message ?: "Kod bozuk")
+            CodeResult.Err(e.message ?: T("Kod bozuk"))
         } catch (e: Exception) {
-            CodeResult.Err("Kod bozuk")
+            CodeResult.Err(T("Kod bozuk"))
         }
     }
 

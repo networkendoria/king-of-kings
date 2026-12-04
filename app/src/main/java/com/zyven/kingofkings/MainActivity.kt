@@ -34,17 +34,18 @@ import android.widget.ScrollView
 import android.widget.TextView
 
 private val NAME_RE = Regex("^[\\p{L}\\p{N} _]{3,16}$")
+private const val SITE_URL = "https://networkendoria.github.io/kok-site-king-of-kings/"
 private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
 private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 
-private const val KOD_BILGI =
-    "Kayıt kodu, ilerlemenin bir fotoğrafıdır. Oyunu silip tekrar yüklersen ya da telefon değiştirirsen " +
-        "bu kodu girerek devam edersin.\n\n" +
-        "• Kod, kopyaladığın andaki ilerlemeyi içerir. Çok ilerledikten sonra Menü'den yeni kod kopyala.\n" +
-        "• Kodu güvenli bir yere kaydet (notlar, kendine mesaj).\n" +
-        "• Kodu kimseyle paylaşma: kodu bilen biri ilerlemeni yükleyebilir.\n" +
-        "• Oyunu güncellerken silmene gerek yok: yeni sürümü üstüne kurman yeterli, ilerleme korunur. Yine de büyük bir güncellemeden önce kodunu kopyalaman iyi olur.\n" +
-        "• Kodu kaybedersen ilerlemeni geri getirmeyi garanti edemeyiz."
+private val KOD_BILGI: String get() =
+    T("Kayıt kodu, ilerlemenin bir fotoğrafıdır. Oyunu silip tekrar yüklersen ya da telefon değiştirirsen ") +
+        T("bu kodu girerek devam edersin.\n\n") +
+        T("• Kod, kopyaladığın andaki ilerlemeyi içerir. Çok ilerledikten sonra Menü'den yeni kod kopyala.\n") +
+        T("• Kodu güvenli bir yere kaydet (notlar, kendine mesaj).\n") +
+        T("• Kodu kimseyle paylaşma: kodu bilen biri ilerlemeni yükleyebilir.\n") +
+        T("• Oyunu güncellerken silmene gerek yok: yeni sürümü üstüne kurman yeterli, ilerleme korunur. Yine de büyük bir güncellemeden önce kodunu kopyalaman iyi olur.\n") +
+        T("• Kodu kaybedersen ilerlemeni geri getirmeyi garanti edemeyiz.")
 
 class MainActivity : Activity() {
 
@@ -161,6 +162,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         store = SaveStore(this)
         settings = getSharedPreferences("kk_settings", Context.MODE_PRIVATE)
+        Lang.load(this)
         Sfx.init(this)
         Sfx.enabled = soundOn
         Music.enabled = musicOn
@@ -347,7 +349,7 @@ class MainActivity : Activity() {
         col.addView(logo, LinearLayout.LayoutParams(lw, WRAP))
         val bar = BarView(this)
         col.addView(bar, LinearLayout.LayoutParams((lw * 0.9f).toInt(), dp(12)).also { it.topMargin = dp(28) })
-        val msg = label("Hazırlanıyor...", 13f, Pal.SUB, false)
+        val msg = label(T("Hazırlanıyor..."), 13f, Pal.SUB, false)
         msg.gravity = Gravity.CENTER
         col.addView(msg, lp(10))
         f.addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -399,21 +401,21 @@ class MainActivity : Activity() {
         val lw = (resources.displayMetrics.widthPixels * 0.7f).toInt()
         col.addView(logo, LinearLayout.LayoutParams(lw, WRAP))
 
-        val tag = label("Kapıcıdan Kralın Kralına", 16f, Pal.GOLD, true)
+        val tag = label(T("Kapıcıdan Kralın Kralına"), 16f, Pal.GOLD, true)
         tag.gravity = Gravity.CENTER
         col.addView(tag, lp(6))
 
-        val bNew = UiButton(this, "Yeni oyuncuyum", FrameStyle.GOLD)
+        val bNew = UiButton(this, T("Yeni oyuncuyum"), FrameStyle.GOLD)
         bNew.textSize = 18f
         bNew.setOnClickListener { showNewPlayer() }
         col.addView(bNew, lp(30))
 
-        val bHave = UiButton(this, "Hesabım var", FrameStyle.SLATE)
+        val bHave = UiButton(this, T("Hesabım var"), FrameStyle.SLATE)
         bHave.textSize = 18f
         bHave.setOnClickListener { showCode(false) }
         col.addView(bHave, lp(14))
 
-        val note = label("İlerlemen bu telefonda saklanır. Kayıt koduyla başka telefona taşıyabilirsin.", 12f, Pal.SUB, false)
+        val note = label(T("İlerlemen bu telefonda saklanır. Kayıt koduyla başka telefona taşıyabilirsin."), 12f, Pal.SUB, false)
         note.gravity = Gravity.CENTER
         col.addView(note, lp(20))
         val ver = label("v" + versionName(), 11f, Pal.SUB, false)
@@ -428,10 +430,10 @@ class MainActivity : Activity() {
             true
         }
         val (f, col) = backdropPage()
-        col.addView(label("Adın ne?", 28f, Pal.GOLD, true), lp())
-        col.addView(label("Oyunda bu isimle anılacaksın.", 14f, Pal.SUB, false), lp(4))
+        col.addView(label(T("Adın ne?"), 28f, Pal.GOLD, true), lp())
+        col.addView(label(T("Oyunda bu isimle anılacaksın."), 14f, Pal.SUB, false), lp(4))
 
-        val et = styledInput("Adın (3-16 karakter)")
+        val et = styledInput(T("Adın (3-16 karakter)"))
         et.filters = arrayOf<InputFilter>(InputFilter.LengthFilter(16))
         et.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         et.setSingleLine(true)
@@ -440,11 +442,11 @@ class MainActivity : Activity() {
         val err = label("", 13f, Pal.RED, false)
         col.addView(err, lp(8))
 
-        val go = UiButton(this, "Başla", FrameStyle.GOLD)
+        val go = UiButton(this, T("Başla"), FrameStyle.GOLD)
         go.setOnClickListener {
             val raw = et.text.toString().trim()
             if (!NAME_RE.matches(raw)) {
-                err.text = "İsim 3-16 karakter olmalı; sadece harf, rakam, boşluk ve _ kullanabilirsin."
+                err.text = T("İsim 3-16 karakter olmalı; sadece harf, rakam, boşluk ve _ kullanabilirsin.")
             } else {
                 val d = store.newPlayer(raw)
                 startGame(d)
@@ -452,7 +454,7 @@ class MainActivity : Activity() {
         }
         col.addView(go, lp(14))
 
-        val bk = UiButton(this, "Geri", FrameStyle.SLATE)
+        val bk = UiButton(this, T("Geri"), FrameStyle.SLATE)
         bk.setOnClickListener { showIntro() }
         col.addView(bk, lp(12))
         setScreen(f)
@@ -470,9 +472,9 @@ class MainActivity : Activity() {
             true
         }
         val (f, col) = backdropPage()
-        col.addView(label(if (fromGame) "İlerleme yükle" else "Hesabını yükle", 26f, Pal.GOLD, true), lp())
+        col.addView(label(if (fromGame) T("İlerleme yükle") else T("Hesabını yükle"), 26f, Pal.GOLD, true), lp())
         col.addView(
-            label("Kayıt kodunu aşağıya yapıştır. Kodun tamamını, tireleriyle ya da tiresiz girebilirsin.", 14f, Pal.SUB, false),
+            label(T("Kayıt kodunu aşağıya yapıştır. Kodun tamamını, tireleriyle ya da tiresiz girebilirsin."), 14f, Pal.SUB, false),
             lp(6)
         )
 
@@ -487,16 +489,16 @@ class MainActivity : Activity() {
         val err = label("", 13f, Pal.RED, false)
         col.addView(err, lp(8))
 
-        val paste = UiButton(this, "Panodan yapıştır", FrameStyle.SLATE)
+        val paste = UiButton(this, T("Panodan yapıştır"), FrameStyle.SLATE)
         paste.setOnClickListener {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             val clip = cm.primaryClip
             val txt = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).text else null
-            if (txt == null) err.text = "Panoda metin yok" else et.setText(txt.toString())
+            if (txt == null) err.text = T("Panoda metin yok") else et.setText(txt.toString())
         }
         col.addView(paste, lp(8))
 
-        val load = UiButton(this, "Yükle", FrameStyle.GOLD)
+        val load = UiButton(this, T("Yükle"), FrameStyle.GOLD)
         load.setOnClickListener {
             val r = SaveCode.decode(et.text.toString())
             if (r is CodeResult.Err) {
@@ -505,10 +507,10 @@ class MainActivity : Activity() {
                 val data = r.data
                 if (fromGame) {
                     overlay.modal(
-                        "Emin misin?",
-                        "Şu anki ilerlemenin üstüne yazılacak. Önce mevcut kodunu kopyalamak istersen Geri dön.",
-                        Overlay.Btn("Evet, yükle") { applyLoaded(data) },
-                        Overlay.Btn("Vazgeç")
+                        T("Emin misin?"),
+                        T("Şu anki ilerlemenin üstüne yazılacak. Önce mevcut kodunu kopyalamak istersen Geri dön."),
+                        Overlay.Btn(T("Evet, yükle")) { applyLoaded(data) },
+                        Overlay.Btn(T("Vazgeç"))
                     )
                 } else {
                     applyLoaded(data)
@@ -517,7 +519,7 @@ class MainActivity : Activity() {
         }
         col.addView(load, lp(10))
 
-        val bk = UiButton(this, "Geri", FrameStyle.SLATE)
+        val bk = UiButton(this, T("Geri"), FrameStyle.SLATE)
         bk.setOnClickListener {
             if (fromGame) {
                 val g = game
@@ -537,7 +539,7 @@ class MainActivity : Activity() {
         d.tBootId = TimeGuard.bootId()
         store.save(d)
         startGame(d, false)
-        overlay.toast("İlerleme yüklendi. Hoş geldin " + d.name + "!")
+        overlay.toast(T("İlerleme yüklendi. Hoş geldin ") + d.name + "!")
     }
 
     // ---------- kayıt kodu ----------
@@ -547,19 +549,19 @@ class MainActivity : Activity() {
         saveNow()
         val code = SaveCode.encode(g.save)
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("King of Kings kayıt kodu", code))
-        overlay.toast("Kayıt kodu kopyalandı. Güvenli bir yere yapıştır!")
+        cm.setPrimaryClip(ClipData.newPlainText(T("King of Kings kayıt kodu"), code))
+        overlay.toast(T("Kayıt kodu kopyalandı. Güvenli bir yere yapıştır!"))
     }
 
     private fun showCodeInfo(thenAsk: Boolean) {
         overlay.modal(
-            "Kayıt kodun hazır",
+            T("Kayıt kodun hazır"),
             KOD_BILGI,
-            Overlay.Btn("Kodu kopyala") {
+            Overlay.Btn(T("Kodu kopyala")) {
                 copyCode()
                 if (thenAsk) askNotif()
             },
-            Overlay.Btn("Sonra") {
+            Overlay.Btn(T("Sonra")) {
                 if (thenAsk) askNotif()
             }
         )
@@ -577,13 +579,13 @@ class MainActivity : Activity() {
         if (settings.getBoolean("asked_notif", false)) return
         settings.edit().putBoolean("asked_notif", true).apply()
         overlay.modal(
-            "Sana haber vereyim mi?",
-            "Oyunu kapattığında her saniye için biraz kazanç birikir. Uzun süre uzak kalırsan sana hatırlatma bildirimi gönderirim. İstediğin zaman Menü'den kapatabilirsin.",
-            Overlay.Btn("Evet, haber ver") {
+            T("Sana haber vereyim mi?"),
+            T("Oyunu kapattığında her saniye için biraz kazanç birikir. Uzun süre uzak kalırsan sana hatırlatma bildirimi gönderirim. İstediğin zaman Menü'den kapatabilirsin."),
+            Overlay.Btn(T("Evet, haber ver")) {
                 notifOn = true
                 requestNotifPermission()
             },
-            Overlay.Btn("Hayır") { notifOn = false }
+            Overlay.Btn(T("Hayır")) { notifOn = false }
         )
     }
 
@@ -617,9 +619,9 @@ class MainActivity : Activity() {
         if (verified) g.save.tUnver = 0.0
         if (r.skew) {
             overlay.modal(
-                "Telefon saatin yanlış görünüyor",
-                "Telefonunun saati gerçek saatten farklı. Bu yüzden bu seferlik çevrimdışı kazanç verilmedi. Saati otomatik ayara alırsan sorun kalkar.",
-                Overlay.Btn("Tamam")
+                T("Telefon saatin yanlış görünüyor"),
+                T("Telefonunun saati gerçek saatten farklı. Bu yüzden bu seferlik çevrimdışı kazanç verilmedi. Saati otomatik ayara alırsan sorun kalkar."),
+                Overlay.Btn(T("Tamam"))
             )
             saveNow()
             return
@@ -630,9 +632,9 @@ class MainActivity : Activity() {
         if (e > 0.0) {
             Sfx.play(Sfx.COIN, 0.6f, 1f)
             overlay.modal(
-                "Hoş geldin!",
-                "Sen yokken çalışanların ₺" + Fmt.money(e) + " kazandı.\n(Oyun kapalıyken her saniye için ₺40 birikir.)",
-                Overlay.Btn("Harika")
+                T("Hoş geldin!"),
+                T("Sen yokken çalışanların ₺") + Fmt.money(e) + T(" kazandı.\n(Oyun kapalıyken her saniye için ₺40 birikir.)"),
+                Overlay.Btn(T("Harika"))
             )
         }
     }
@@ -654,10 +656,10 @@ class MainActivity : Activity() {
         if (s.tut == 0) {
             ui.postDelayed({
                 overlay.modal(
-                    "Yeni kapıcı!",
-                    "Merhaba " + s.name + "! Bu apartmanın yeni kapıcısısın. Süpürgeni al, işe başla.\n\n" +
-                        "Hedefin: Kralın Kralı olmak. Yolun uzun, ama her büyük yol bir dokunuşla başlar.",
-                    Overlay.Btn("Başlayalım")
+                    T("Yeni kapıcı!"),
+                    T("Merhaba ") + s.name + T("! Bu apartmanın yeni kapıcısısın. Süpürgeni al, işe başla.\n\n") +
+                        T("Hedefin: Kralın Kralı olmak. Yolun uzun, ama her büyük yol bir dokunuşla başlar."),
+                    Overlay.Btn(T("Başlayalım"))
                 )
             }, 500)
         }
@@ -679,30 +681,30 @@ class MainActivity : Activity() {
         val g = game ?: return
         if (!g.hasNextRank()) {
             if (!g.canCrown()) {
-                overlay.toast("Taç için ₺" + Fmt.money(g.rank.promoTarget) + " kazanman gerekiyor")
+                overlay.toast(T("Taç için ₺") + Fmt.money(g.rank.promoTarget) + T(" kazanman gerekiyor"))
                 return
             }
             val gain = g.crownGain()
             overlay.modal(
-                "Taç zamanı!",
-                g.rank.promoStory + "\n\nTaç giyersen +" + gain + " Taç kazanırsın. Her Taç kalıcı +%" +
-                    (Game.CROWN_BONUS * 100).toInt() + " kazanç demek. Rütben Kapıcı'ya döner ve işlerin sıfırlanır; Taçların ve aldığın görev ödülleri kalır." +
-                    "\n\nBiraz daha kazanırsan daha çok Taç alırsın: " + (gain + 1) + " Taç için bu turda toplam ₺" +
-                    Fmt.money(g.crownNextAt()) + " gerekir (şimdi ₺" + Fmt.money(g.save.life) + ").",
-                Overlay.Btn("Taç giy") { doCrown() },
-                Overlay.Btn("Henüz değil")
+                T("Taç zamanı!"),
+                T(g.rank.promoStory) + T("\n\nTaç giyersen +") + gain + T(" Taç kazanırsın. Her Taç kalıcı +%") +
+                    (Game.CROWN_BONUS * 100).toInt() + T(" kazanç demek. Rütben Kapıcı'ya döner ve işlerin sıfırlanır; Taçların ve aldığın görev ödülleri kalır.") +
+                    T("\n\nBiraz daha kazanırsan daha çok Taç alırsın: ") + (gain + 1) + T(" Taç için bu turda toplam ₺") +
+                    Fmt.money(g.crownNextAt()) + T(" gerekir (şimdi ₺") + Fmt.money(g.save.life) + ").",
+                Overlay.Btn(T("Taç giy")) { doCrown() },
+                Overlay.Btn(T("Henüz değil"))
             )
             return
         }
         if (!g.canPromote()) {
-            overlay.toast("Terfi için ₺" + Fmt.money(g.rank.promoTarget) + " kazanman gerekiyor")
+            overlay.toast(T("Terfi için ₺") + Fmt.money(g.rank.promoTarget) + T(" kazanman gerekiyor"))
             return
         }
         overlay.modal(
-            "Terfi zamanı!",
-            g.rank.promoStory + "\n\nTerfi olunca işlerin ve dokunma yükseltmen sıfırlanır; karşılığında kalıcı +%25 kazanç bonusu alırsın.",
-            Overlay.Btn("Terfi et") { doPromote() },
-            Overlay.Btn("Henüz değil")
+            T("Terfi zamanı!"),
+            T(g.rank.promoStory) + T("\n\nTerfi olunca işlerin ve dokunma yükseltmen sıfırlanır; karşılığında kalıcı +%25 kazanç bonusu alırsın."),
+            Overlay.Btn(T("Terfi et")) { doPromote() },
+            Overlay.Btn(T("Henüz değil"))
         )
     }
 
@@ -715,10 +717,10 @@ class MainActivity : Activity() {
         val s = g.save
         startGame(s, false)
         overlay.modal(
-            "Taç giydin!",
-            "+" + gain + " Taç kazandın. Toplam Taç: " + s.crowns + " (kalıcı +%" + (s.crowns * Game.CROWN_BONUS * 100).toInt() +
-                " kazanç).\n\nYeniden Kapıcı olarak başlıyorsun, ama bu kez ünün seninle. Daha hızlı yükselirsin.",
-            Overlay.Btn("Başla")
+            T("Taç giydin!"),
+            "+" + gain + T(" Taç kazandın. Toplam Taç: ") + s.crowns + T(" (kalıcı +%") + (s.crowns * Game.CROWN_BONUS * 100).toInt() +
+                T(" kazanç).\n\nYeniden Kapıcı olarak başlıyorsun, ama bu kez ünün seninle. Daha hızlı yükselirsin."),
+            Overlay.Btn(T("Başla"))
         )
     }
 
@@ -731,9 +733,9 @@ class MainActivity : Activity() {
         startGame(s, false)
         val r = game?.rank ?: return
         overlay.modal(
-            "Yeni rütbe: " + r.name,
-            r.arrival + "\n\nKalıcı kazanç bonusun: +%" + (25 * s.rank) + ". İşlerin sıfırlandı ama yeni bir dünya seni bekliyor.",
-            Overlay.Btn("Başla") { maybeCardStory(0) }
+            T("Yeni rütbe: ") + T(r.name),
+            T(r.arrival) + T("\n\nKalıcı kazanç bonusun: +%") + (25 * s.rank) + T(". İşlerin sıfırlandı ama yeni bir dünya seni bekliyor."),
+            Overlay.Btn(T("Başla")) { maybeCardStory(0) }
         )
     }
 
@@ -756,7 +758,7 @@ class MainActivity : Activity() {
         val saved = gameRoot ?: return
         val s = g.save
         val (f, col) = backdropPage()
-        col.addView(label("Sokakta", 22f, Pal.GOLD, true), lp())
+        col.addView(label(T("Sokakta"), 22f, Pal.GOLD, true), lp())
         val w = minOf(resources.displayMetrics.widthPixels - dp(56), dp(340))
         val player = FramePlayer(this, "cp", 60, 12)
         col.addView(player, lp(8, w))
@@ -780,7 +782,7 @@ class MainActivity : Activity() {
             Sfx.play(Sfx.UNLOCK, 0.7f, 1f)
             setScreen(saved)
             back = null
-            overlay.toast("Karton Levha açıldı: Geliştirme sekmesinde")
+            overlay.toast(T("Karton Levha açıldı: Geliştirme sekmesinde"))
         }
         fun at(ms: Long, text: String, sfx: Int = -1) {
             val r = Runnable {
@@ -791,22 +793,22 @@ class MainActivity : Activity() {
             ui.postDelayed(r, ms)
         }
 
-        val skip = UiButton(this, "Geç", FrameStyle.SLATE)
+        val skip = UiButton(this, T("Geç"), FrameStyle.SLATE)
         skip.textSize = 13f
         skip.setOnClickListener { finish() }
         actions.addView(skip, lp())
 
         player.onStart = {
-            at(0, "Çöpçü olarak sokaklara çıktın.")
-            at(1300, "Çuvalını omuzladın, maşanı aldın...", Sfx.CLICK)
-            at(2500, "Çöpün arasında bir şey var.", Sfx.CLICK)
-            at(3600, "Sağlam bir karton!", Sfx.COIN)
+            at(0, T("Çöpçü olarak sokaklara çıktın."))
+            at(1300, T("Çuvalını omuzladın, maşanı aldın..."), Sfx.CLICK)
+            at(2500, T("Çöpün arasında bir şey var."), Sfx.CLICK)
+            at(3600, T("Sağlam bir karton!"), Sfx.COIN)
         }
         player.onEnd = {
             ui.post {
-                cap.text = "Belki bununla geçenlerden yardım isteyebilirsin."
+                cap.text = T("Belki bununla geçenlerden yardım isteyebilirsin.")
                 actions.removeAllViews()
-                val ok = UiButton(this, "Kartonu al", FrameStyle.GOLD)
+                val ok = UiButton(this, T("Kartonu al"), FrameStyle.GOLD)
                 ok.setOnClickListener { finish() }
                 actions.addView(ok, lp())
             }
@@ -835,9 +837,9 @@ class MainActivity : Activity() {
             true
         }
         val (f, col) = backdropPage()
-        col.addView(label("Karton Levha", 26f, Pal.GOLD, true), lp())
-        col.addView(label("Kartona parmağınla bir şey çiz. Geçenler görüp yardım edebilir.", 14f, Pal.SUB, false), lp(4))
-        col.addView(label("Fikir: bir kalp, bir simit ya da üzgün bir yüz.", 12f, Pal.SUB, false), lp(2))
+        col.addView(label(T("Karton Levha"), 26f, Pal.GOLD, true), lp())
+        col.addView(label(T("Kartona parmağınla bir şey çiz. Geçenler görüp yardım edebilir."), 14f, Pal.SUB, false), lp(4))
+        col.addView(label(T("Fikir: bir kalp, bir simit ya da üzgün bir yüz."), 12f, Pal.SUB, false), lp(2))
 
         val boxW = resources.displayMetrics.widthPixels - dp(56)
         val board = SignBoard(this)
@@ -877,13 +879,13 @@ class MainActivity : Activity() {
 
         val tools = LinearLayout(this)
         tools.orientation = LinearLayout.HORIZONTAL
-        val undo = UiButton(this, "Geri al", FrameStyle.SLATE)
+        val undo = UiButton(this, T("Geri al"), FrameStyle.SLATE)
         undo.textSize = 13f
         undo.setOnClickListener {
             board.undo()
             err.text = ""
         }
-        val clr = UiButton(this, "Temizle", FrameStyle.SLATE)
+        val clr = UiButton(this, T("Temizle"), FrameStyle.SLATE)
         clr.textSize = 13f
         clr.setOnClickListener {
             board.clear()
@@ -899,17 +901,17 @@ class MainActivity : Activity() {
 
         col.addView(err, lp(6))
 
-        val go = UiButton(this, "Kartonu göster", FrameStyle.GOLD)
+        val go = UiButton(this, T("Kartonu göster"), FrameStyle.GOLD)
         go.setOnClickListener {
             if (!board.hasEnoughInk()) {
-                err.text = "Biraz daha çiz. Karton boş görünüyor."
+                err.text = T("Biraz daha çiz. Karton boş görünüyor.")
             } else {
                 startCardScene(g, board, saved)
             }
         }
         col.addView(go, lp(8))
 
-        val bk = UiButton(this, "Geri", FrameStyle.SLATE)
+        val bk = UiButton(this, T("Geri"), FrameStyle.SLATE)
         bk.setOnClickListener {
             setScreen(saved)
             back = null
@@ -925,8 +927,8 @@ class MainActivity : Activity() {
         val base = maxOf(8.0, g.incomePerSec() * 6.0 + g.tapValue() * 8.0)
 
         val (f, col) = backdropPage()
-        col.addView(label("Karton açık", 24f, Pal.GOLD, true), lp())
-        col.addView(label("Geçenler bakıyor...", 14f, Pal.SUB, false), lp(2))
+        col.addView(label(T("Karton açık"), 24f, Pal.GOLD, true), lp())
+        col.addView(label(T("Geçenler bakıyor..."), 14f, Pal.SUB, false), lp(2))
         val boxW = ((resources.displayMetrics.widthPixels - dp(56)) * 0.9f).toInt()
         val shown = SignBoard(this)
         shown.editable = false
@@ -934,22 +936,22 @@ class MainActivity : Activity() {
         col.addView(shown, lp(8, boxW))
         val bar = BarView(this)
         col.addView(bar, LinearLayout.LayoutParams(boxW, dp(10)).also { it.topMargin = dp(8) })
-        val totalLabel = label("Toplanan: ₺0", 16f, Pal.GREEN, true)
+        val totalLabel = label(T("Toplanan: ₺0"), 16f, Pal.GREEN, true)
         col.addView(totalLabel, lp(8))
         val log = LinearLayout(this)
         log.orientation = LinearLayout.VERTICAL
         col.addView(log, LinearLayout.LayoutParams(boxW, WRAP).also { it.topMargin = dp(6) })
         setScreen(f)
 
-        val who = arrayOf("Bir teyze", "Genç bir kız", "Takım elbiseli bir amca", "Okul çıkışı bir çocuk", "Bir esnaf", "Yaşlı bir amca", "Bir öğrenci")
+        val who = arrayOf(T("Bir teyze"), T("Genç bir kız"), T("Takım elbiseli bir amca"), T("Okul çıkışı bir çocuk"), T("Bir esnaf"), T("Yaşlı bir amca"), T("Bir öğrenci"))
         val giveLines = arrayOf(
-            "Al evladım, Allah kolaylık versin.",
-            "Hadi sana bir simit parası.",
-            "Kendine dikkat et.",
-            "Bir zamanlar ben de böyleydim.",
-            "Güzel çizmişsin, al bakalım."
+            T("Al evladım, Allah kolaylık versin."),
+            T("Hadi sana bir simit parası."),
+            T("Kendine dikkat et."),
+            T("Bir zamanlar ben de böyleydim."),
+            T("Güzel çizmişsin, al bakalım.")
         )
-        val skipLines = arrayOf("telefonuna bakıp geçti.", "acele ediyordu.", "başını çevirdi.", "baktı ama durmadı.")
+        val skipLines = arrayOf(T("telefonuna bakıp geçti."), T("acele ediyordu."), T("başını çevirdi."), T("baktı ama durmadı."))
         val rng = java.util.Random()
         val ticks = 17
         var n = 0
@@ -985,8 +987,8 @@ class MainActivity : Activity() {
                         total += amount
                         count++
                         Sfx.play(Sfx.COIN, 0.6f, 0.95f + rng.nextFloat() * 0.2f)
-                        addLog(w + " ₺" + Fmt.money(amount) + " verdi: \"" + giveLines[rng.nextInt(giveLines.size)] + "\"", true)
-                        totalLabel.text = "Toplanan: ₺" + Fmt.money(total)
+                        addLog(w + " ₺" + Fmt.money(amount) + T(" verdi: \"") + giveLines[rng.nextInt(giveLines.size)] + "\"", true)
+                        totalLabel.text = T("Toplanan: ₺") + Fmt.money(total)
                     } else if (rng.nextFloat() < 0.6f) {
                         addLog(w + " " + skipLines[rng.nextInt(skipLines.size)], false)
                     }
@@ -995,14 +997,14 @@ class MainActivity : Activity() {
                     kartonRunning = false
                     saveNow()
                     val msg = if (count == 0) {
-                        "Bu sefer kimse durmadı. Daha net bir çizimle tekrar deneyebilirsin."
+                        T("Bu sefer kimse durmadı. Daha net bir çizimle tekrar deneyebilirsin.")
                     } else {
-                        count.toString() + " kişi yardım etti. Toplam ₺" + Fmt.money(total) + " kazandın.\n\nSade ve net çizimler daha çok işe yarar. Karalama işe yaramaz."
+                        count.toString() + T(" kişi yardım etti. Toplam ₺") + Fmt.money(total) + T(" kazandın.\n\nSade ve net çizimler daha çok işe yarar. Karalama işe yaramaz.")
                     }
                     overlay.modal(
-                        if (count == 0) "Kimse bakmadı" else "Karton işe yaradı!",
+                        if (count == 0) T("Kimse bakmadı") else T("Karton işe yaradı!"),
                         msg,
-                        Overlay.Btn("Tamam") {
+                        Overlay.Btn(T("Tamam")) {
                             setScreen(saved)
                             back = null
                         }
@@ -1044,16 +1046,16 @@ class MainActivity : Activity() {
                             startUpdate(true)
                         }
                     } else {
-                        val mb = if (info.size > 0L) " (yaklaşık " + (info.size / 1_048_576L + 1L) + " MB)" else ""
+                        val mb = if (info.size > 0L) T(" (yaklaşık ") + (info.size / 1_048_576L + 1L) + " MB)" else ""
                         overlay.modal(
-                            "Yeni sürüm hazır!",
-                            "Şu an mobil veri kullanıyorsun. Güncelleme" + mb + " mobil veriyle inecek. İlerlemen silinmez.",
-                            Overlay.Btn("Mobil veriyle indir") { startUpdate(false) },
-                            Overlay.Btn("Wi-Fi'de güncelle")
+                            T("Yeni sürüm hazır!"),
+                            T("Şu an mobil veri kullanıyorsun. Güncelleme") + mb + T(" mobil veriyle inecek. İlerlemen silinmez."),
+                            Overlay.Btn(T("Mobil veriyle indir")) { startUpdate(false) },
+                            Overlay.Btn(T("Wi-Fi'de güncelle"))
                         )
                     }
                 } else if (manual) {
-                    overlay.toast(if (info == null) "Güncelleme kontrol edilemedi" else "Oyun güncel")
+                    overlay.toast(if (info == null) T("Güncelleme kontrol edilemedi") else T("Oyun güncel"))
                 }
             }
         }.start()
@@ -1063,31 +1065,31 @@ class MainActivity : Activity() {
     private fun startUpdate(quiet: Boolean) {
         if (updating) return
         updating = true
-        overlay.toast("Güncelleme indiriliyor…")
+        overlay.toast(T("Güncelleme indiriliyor…"))
         val appCtx = applicationContext
         Thread {
             val f = Updater.download(appCtx)
             runOnUiThread {
                 updating = false
                 if (f == null) {
-                    overlay.toast("Güncelleme indirilemedi (internet ya da GitHub sorunu)")
+                    overlay.toast(T("Güncelleme indirilemedi (internet ya da GitHub sorunu)"))
                 } else {
                     val err = Updater.install(appCtx, f)
                     if (err != null) {
                         overlay.modal(
-                            "Güncelleme kurulamadı",
-                            "Uygulama içi kurulum başlatılamadı.\n\nHata: " + err + "\n\nİstersen tarayıcıyla indirebilirsin.",
-                            Overlay.Btn("Tarayıcıyla indir") {
+                            T("Güncelleme kurulamadı"),
+                            T("Uygulama içi kurulum başlatılamadı.\n\nHata: ") + err + T("\n\nİstersen tarayıcıyla indirebilirsin."),
+                            Overlay.Btn(T("Tarayıcıyla indir")) {
                                 try {
                                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Updater.APK)))
                                 } catch (e: Exception) {
-                                    overlay.toast("Tarayıcı açılamadı")
+                                    overlay.toast(T("Tarayıcı açılamadı"))
                                 }
                             },
-                            Overlay.Btn("Kapat")
+                            Overlay.Btn(T("Kapat"))
                         )
                     } else if (!quiet) {
-                        overlay.toast("İndirildi. Çıkan ekranda Güncelle'ye dokun")
+                        overlay.toast(T("İndirildi. Çıkan ekranda Güncelle'ye dokun"))
                     }
                 }
             }
@@ -1123,30 +1125,30 @@ class MainActivity : Activity() {
                     v.heroBounds(hb)
                     rectTmp.set(rectTmp.left + hb.left, rectTmp.top + hb.top, rectTmp.left + hb.right, rectTmp.top + hb.bottom)
                     ok = true
-                    msg = "Karaktere dokun!\nHer dokunuş para kazandırır."
+                    msg = T("Karaktere dokun!\nHer dokunuş para kazandırır.")
                 }
             }
             1 -> if (jobRows.isNotEmpty() && tab == 0 && rectOf(jobRows[0].btn, rectTmp)) {
                 ok = true
-                msg = "İlk işini satın al!\nÇalışanın sen yokken de kazanır."
+                msg = T("İlk işini satın al!\nÇalışanın sen yokken de kazanır.")
             }
             3 -> if (tab != 1) {
                 if (rectOf(tabViews[1], rectTmp)) {
                     ok = true
-                    msg = "Yeni bölüm açıldı: Geliştirme.\nBuraya dokun."
+                    msg = T("Yeni bölüm açıldı: Geliştirme.\nBuraya dokun.")
                 }
             } else if (rectOf(tapBtn, rectTmp)) {
                 ok = true
-                msg = "Süpürgeni yükselt!\nHer dokunuş daha çok kazandırır."
+                msg = T("Süpürgeni yükselt!\nHer dokunuş daha çok kazandırır.")
             }
             4 -> if (tab != 2) {
                 if (rectOf(tabViews[2], rectTmp)) {
                     ok = true
-                    msg = "Hedefler açıldı!\nBuraya dokun."
+                    msg = T("Hedefler açıldı!\nBuraya dokun.")
                 }
             } else if (claimBtns.isNotEmpty() && rectOf(claimBtns[0], rectTmp)) {
                 ok = true
-                msg = "İlk görevini tamamladın!\nÖdülünü al."
+                msg = T("İlk görevini tamamladın!\nÖdülünü al.")
             }
         }
         c.show(if (ok) rectTmp else null, msg)
@@ -1221,7 +1223,7 @@ class MainActivity : Activity() {
         bar.orientation = LinearLayout.HORIZONTAL
         bar.setPadding(dp(4), dp(4), dp(4), dp(6))
         for (i in 0 until 4) {
-            val tv = TabView(this, tabIcons[i], tabNames[i])
+            val tv = TabView(this, tabIcons[i], T(tabNames[i]))
             val idx = i
             tv.setOnClickListener { onTabClick(idx) }
             tabViews.add(tv)
@@ -1250,7 +1252,7 @@ class MainActivity : Activity() {
     private fun onProfileClick() {
         val g = game ?: return
         if (g.save.tut < 5) {
-            overlay.toast("Menü henüz kilitli")
+            overlay.toast(T("Menü henüz kilitli"))
             return
         }
         if (tab == 4) showTab(0) else showTab(4)
@@ -1259,7 +1261,7 @@ class MainActivity : Activity() {
     private fun onTabClick(i: Int) {
         val g = game ?: return
         if (!tabUnlocked(i, g.save.tut)) {
-            overlay.toast("Bu bölüm henüz kilitli")
+            overlay.toast(T("Bu bölüm henüz kilitli"))
             return
         }
         showTab(i)
@@ -1306,7 +1308,7 @@ class MainActivity : Activity() {
         val mr = LinearLayout(this)
         mr.orientation = LinearLayout.HORIZONTAL
         mr.gravity = Gravity.CENTER_VERTICAL
-        val ttl = label("Yükseltmeler", 17f, FrameStyle.WINE.text, true)
+        val ttl = label(T("Yükseltmeler"), 17f, FrameStyle.WINE.text, true)
         mr.addView(ttl, LinearLayout.LayoutParams(0, WRAP, 1f))
         val mb = UiButton(this, "×1", FrameStyle.GOLD)
         mb.textSize = 15f
@@ -1346,7 +1348,7 @@ class MainActivity : Activity() {
         root.addView(badge, LinearLayout.LayoutParams(dp(44), dp(47)))
 
         val mid = vcol()
-        val title = label(g.rank.gens[i].name, 15f, Pal.TEXT, true)
+        val title = label(T(g.rank.gens[i].name), 15f, Pal.TEXT, true)
         val sub = label("", 11f, Pal.SUB, false)
         val bar = BarView(this)
         mid.addView(title, LinearLayout.LayoutParams(WRAP, WRAP))
@@ -1368,7 +1370,7 @@ class MainActivity : Activity() {
                     Sfx.play(Sfx.BUY, 0.55f, 1f)
                     saveNow()
                 } else {
-                    overlay.toast("Yeterli paran yok")
+                    overlay.toast(T("Yeterli paran yok"))
                 }
                 refresh()
             }
@@ -1381,7 +1383,7 @@ class MainActivity : Activity() {
         val col = vcol()
         val card = cardBox(FrameStyle.BRONZE_CARD)
         val mid = vcol()
-        val title = label(g.rank.tapName, 16f, Pal.TEXT, true)
+        val title = label(T(g.rank.tapName), 16f, Pal.TEXT, true)
         val sub = label("", 12f, Color.parseColor("#F3DDB8"), false)
         mid.addView(title, LinearLayout.LayoutParams(WRAP, WRAP))
         mid.addView(sub, lp(3))
@@ -1399,9 +1401,9 @@ class MainActivity : Activity() {
                     Sfx.play(Sfx.BUY, 0.55f, 1f)
                     saveNow()
                 } else if (gg.tapMaxed()) {
-                    overlay.toast("En üst seviyedesin")
+                    overlay.toast(T("En üst seviyedesin"))
                 } else {
-                    overlay.toast("Yeterli paran yok")
+                    overlay.toast(T("Yeterli paran yok"))
                 }
                 refresh()
             }
@@ -1417,14 +1419,14 @@ class MainActivity : Activity() {
         val promo = vcol()
         promo.background = BevelDrawable(this, FrameStyle.BRONZE_CARD, 12f, false, 3f)
         promo.setPadding(dp(12), dp(10), dp(12), dp(13))
-        promo.addView(label(if (g.hasNextRank()) "Terfi: " + g.rank.nextName else "Taç Giy", 16f, Pal.TEXT, true), LinearLayout.LayoutParams(WRAP, WRAP))
+        promo.addView(label(if (g.hasNextRank()) T("Terfi: ") + T(g.rank.nextName) else T("Taç Giy"), 16f, Pal.TEXT, true), LinearLayout.LayoutParams(WRAP, WRAP))
         val pt = label("", 12f, Color.parseColor("#F3DDB8"), false)
         promo.addView(pt, lp(3))
         val pb = BarView(this)
         promo.addView(pb, LinearLayout.LayoutParams(MATCH, dp(10)).also { it.topMargin = dp(8) })
         val pn = label("", 11f, Color.parseColor("#F3DDB8"), false)
         promo.addView(pn, lp(8))
-        val pbtn = UiButton(this, "Terfi et", FrameStyle.DISABLED)
+        val pbtn = UiButton(this, T("Terfi et"), FrameStyle.DISABLED)
         pbtn.textSize = 15f
         pbtn.setOnClickListener { onPromoClick() }
         promo.addView(pbtn, lp(8))
@@ -1436,18 +1438,18 @@ class MainActivity : Activity() {
 
         val kc = cardBox(FrameStyle.BRONZE_CARD)
         val kmid = vcol()
-        kmid.addView(label("Karton Levha (demo)", 16f, Pal.TEXT, true), LinearLayout.LayoutParams(WRAP, WRAP))
-        val ksub = label("Kartona bir şey çiz, geçenler yardım etsin. (Sadece Çöpçü rütbesinde)", 12f, Color.parseColor("#F3DDB8"), false)
+        kmid.addView(label(T("Karton Levha (demo)"), 16f, Pal.TEXT, true), LinearLayout.LayoutParams(WRAP, WRAP))
+        val ksub = label(T("Kartona bir şey çiz, geçenler yardım etsin. (Sadece Çöpçü rütbesinde)"), 12f, Color.parseColor("#F3DDB8"), false)
         kmid.addView(ksub, lp(3))
         val klp = LinearLayout.LayoutParams(0, WRAP, 1f)
         klp.setMargins(0, 0, dp(8), 0)
         kc.addView(kmid, klp)
-        val kb = UiButton(this, "Çiz", FrameStyle.GOOD)
+        val kb = UiButton(this, T("Çiz"), FrameStyle.GOOD)
         kb.textSize = 13f
         kb.setPadding(dp(14), dp(6), dp(14), dp(10))
         kb.setOnClickListener {
             if (cooldownLeft() > 0L) {
-                overlay.toast("Karton biraz dinlensin: " + (cooldownLeft() / 1000L + 1L) + " sn")
+                overlay.toast(T("Karton biraz dinlensin: ") + (cooldownLeft() / 1000L + 1L) + " sn")
             } else {
                 showCardboard()
             }
@@ -1480,11 +1482,11 @@ class MainActivity : Activity() {
         var n = 0
         for (a in Achievements.list) if (Achievements.has(g, a)) n++
         col.addView(
-            label("Başarımlar  " + n + "/" + Achievements.list.size, 15f, FrameStyle.BRONZE_CARD.text, true),
+            label(T("Başarımlar  ") + n + "/" + Achievements.list.size, 15f, FrameStyle.BRONZE_CARD.text, true),
             LinearLayout.LayoutParams(WRAP, WRAP)
         )
         col.addView(
-            label("Zor hedefler. Kazanınca rozet ve +" + Achievements.XP + " XP verir.", 11f, Color.parseColor("#E9BB78"), false),
+            label(T("Zor hedefler. Kazanınca rozet ve +") + Achievements.XP + T(" XP verir."), 11f, Color.parseColor("#E9BB78"), false),
             lp(1)
         )
         // kazanılmayanlar önce (yakın olan başta), kazanılanlar sonda
@@ -1500,10 +1502,10 @@ class MainActivity : Activity() {
         val card = cardBox(FrameStyle.PARCH_CARD)
         card.addView(MedalView(this, earned), LinearLayout.LayoutParams(dp(46), dp(46)))
         val mid = vcol()
-        mid.addView(label(a.title, 14f, Pal.INK, true), LinearLayout.LayoutParams(WRAP, WRAP))
-        mid.addView(label(a.desc, 12f, Color.parseColor("#6A4B28"), false), lp(1))
+        mid.addView(label(T(a.title), 14f, Pal.INK, true), LinearLayout.LayoutParams(WRAP, WRAP))
+        mid.addView(label(T(a.desc), 12f, Color.parseColor("#6A4B28"), false), lp(1))
         if (earned) {
-            mid.addView(label("Kazanıldı  ·  +" + Achievements.XP + " XP", 12f, Color.parseColor("#25823F"), true), lp(4))
+            mid.addView(label(T("Kazanıldı  ·  +") + Achievements.XP + " XP", 12f, Color.parseColor("#25823F"), true), lp(4))
         } else {
             val pb = BarView(this)
             pb.progress = Quests.fraction(g, a)
@@ -1519,7 +1521,7 @@ class MainActivity : Activity() {
         if (step >= 5) {
             for (a in Achievements.check(g)) {
                 Sfx.play(Sfx.QUEST, 0.6f, 1.2f)
-                overlay.toast("Başarım kazandın: " + a.title + "  (+" + Achievements.XP + " XP)")
+                overlay.toast(T("Başarım kazandın: ") + T(a.title) + "  (+" + Achievements.XP + " XP)")
                 saveNow()
             }
         }
@@ -1542,7 +1544,7 @@ class MainActivity : Activity() {
 
         // Öğretici sırasında sadece ilk görev gösterilir: şaşıracak başka kart yok.
         if (g.save.tut == 4) {
-            col.addView(label("İlk görevin", 15f, Pal.INK, true), LinearLayout.LayoutParams(WRAP, WRAP))
+            col.addView(label(T("İlk görevin"), 15f, Pal.INK, true), LinearLayout.LayoutParams(WRAP, WRAP))
             col.addView(questCard(g, Quests.perm[0], false), questLp())
             return
         }
@@ -1552,7 +1554,7 @@ class MainActivity : Activity() {
         for (q in Quests.perm) if (!Quests.isClaimed(g, q, false) && Quests.isDone(g, q)) readyCount++
         for (q in Quests.daily) if (!Quests.isClaimed(g, q, true) && Quests.isDone(g, q)) readyCount++
         if (readyCount > 0) {
-            col.addView(label("Ödülü hazır", 15f, Pal.INK, true), LinearLayout.LayoutParams(WRAP, WRAP))
+            col.addView(label(T("Ödülü hazır"), 15f, Pal.INK, true), LinearLayout.LayoutParams(WRAP, WRAP))
             for (q in Quests.perm) {
                 if (!Quests.isClaimed(g, q, false) && Quests.isDone(g, q)) col.addView(questCard(g, q, false), questLp())
             }
@@ -1561,13 +1563,13 @@ class MainActivity : Activity() {
             }
         }
 
-        col.addView(label("Günlük görevler", 15f, Pal.INK, true), lp(if (readyCount > 0) 8 else 0))
+        col.addView(label(T("Günlük görevler"), 15f, Pal.INK, true), lp(if (readyCount > 0) 8 else 0))
         for (q in Quests.daily) {
             if (!Quests.isClaimed(g, q, true) && Quests.isDone(g, q)) continue
             col.addView(questCard(g, q, true), questLp())
         }
 
-        col.addView(label("Hedefler", 15f, Pal.INK, true), lp(8))
+        col.addView(label(T("Hedefler"), 15f, Pal.INK, true), lp(8))
         var shown = 0
         for (q in Quests.perm) {
             if (shown >= 4) break
@@ -1576,7 +1578,7 @@ class MainActivity : Activity() {
             shown++
         }
         if (shown == 0) {
-            col.addView(label("Şimdilik başka hedef yok. Yenileri geliyor!", 13f, Pal.INK, false), lp(4))
+            col.addView(label(T("Şimdilik başka hedef yok. Yenileri geliyor!"), 13f, Pal.INK, false), lp(4))
         }
     }
 
@@ -1589,8 +1591,8 @@ class MainActivity : Activity() {
     private fun questCard(g: Game, q: QuestDef, daily: Boolean): View {
         val card = cardBox(FrameStyle.PARCH_CARD)
         val mid = vcol()
-        mid.addView(label(q.title, 14f, Pal.INK, true), LinearLayout.LayoutParams(WRAP, WRAP))
-        mid.addView(label(q.desc, 12f, Color.parseColor("#6A4B28"), false), lp(1))
+        mid.addView(label(T(q.title), 14f, Pal.INK, true), LinearLayout.LayoutParams(WRAP, WRAP))
+        mid.addView(label(T(q.desc), 12f, Color.parseColor("#6A4B28"), false), lp(1))
         val pb = BarView(this)
         pb.progress = Quests.fraction(g, q)
         mid.addView(pb, LinearLayout.LayoutParams(MATCH, dp(7)).also { it.topMargin = dp(6) })
@@ -1603,7 +1605,7 @@ class MainActivity : Activity() {
         val reward = "₺" + Fmt.money(Quests.reward(g, q))
         val b: UiButton
         if (claimed) {
-            b = UiButton(this, "Alındı", FrameStyle.DISABLED)
+            b = UiButton(this, T("Alındı"), FrameStyle.DISABLED)
         } else if (done) {
             b = UiButton(this, "Al\n" + reward, FrameStyle.GOOD)
             val qq = q
@@ -1614,7 +1616,7 @@ class MainActivity : Activity() {
                     val r = Quests.claim(gg, qq, dd)
                     if (r > 0.0) {
                         Sfx.play(Sfx.QUEST, 0.6f, 1f)
-                        overlay.toast("Görev ödülü: +₺" + Fmt.money(r))
+                        overlay.toast(T("Görev ödülü: +₺") + Fmt.money(r))
                         saveNow()
                         refresh()
                     }
@@ -1622,7 +1624,7 @@ class MainActivity : Activity() {
             }
             claimBtns.add(b)
         } else {
-            b = UiButton(this, "Ödül\n" + reward, FrameStyle.DISABLED)
+            b = UiButton(this, T("Ödül\n") + reward, FrameStyle.DISABLED)
         }
         b.textSize = 12f
         b.setPadding(dp(8), dp(5), dp(8), dp(9))
@@ -1645,70 +1647,105 @@ class MainActivity : Activity() {
         return row
     }
 
-    private fun statCell(title: String, value: String): LinearLayout {
-        val c = LinearLayout(this)
-        c.orientation = LinearLayout.VERTICAL
-        c.gravity = Gravity.CENTER
-        val v = label(value, 16f, FrameStyle.PARCH_CARD.text, true)
-        v.gravity = Gravity.CENTER
-        c.addView(v)
-        val t = label(title, 11f, Color.parseColor("#7A5A2E"), false)
-        t.gravity = Gravity.CENTER
-        c.addView(t)
-        return c
+    private fun infoRow(title: String, btn: String, style: FrameStyle, action: () -> Unit): View {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.addView(label(title, 14f, FrameStyle.SLATE.text, true), LinearLayout.LayoutParams(0, WRAP, 1f))
+        val b = UiButton(this, btn, style)
+        b.textSize = 13f
+        b.minWidth = dp(96)
+        b.setPadding(dp(10), dp(6), dp(10), dp(10))
+        b.setOnClickListener { action() }
+        row.addView(b, LinearLayout.LayoutParams(WRAP, WRAP))
+        return row
     }
 
     private fun buildMenuPage(g: Game): View {
         val col = vcol()
 
-        // Oyuncu kartı
+        // Profil kartı: resim (taçlıysa taçlı), isim, düzenle, seviye ve XP, 3 rozet
         val card = LinearLayout(this)
-        card.orientation = LinearLayout.VERTICAL
+        card.orientation = LinearLayout.HORIZONTAL
+        card.gravity = Gravity.CENTER_VERTICAL
         card.background = BevelDrawable(this, FrameStyle.PARCH_CARD, 14f, true, 4f)
-        card.setPadding(dp(14), dp(12), dp(14), dp(16))
+        card.setPadding(dp(12), dp(12), dp(12), dp(16))
+        val av = AvatarView(this, g.save.avatar, g.save.crowns > 0, 84, 96)
+        card.addView(av, LinearLayout.LayoutParams(WRAP, WRAP))
+
+        val right = vcol()
+        val nameRow = LinearLayout(this)
+        nameRow.orientation = LinearLayout.HORIZONTAL
+        nameRow.gravity = Gravity.CENTER_VERTICAL
         val nm = label(g.save.name, 20f, FrameStyle.PARCH_CARD.text, true)
-        nm.gravity = Gravity.CENTER
-        card.addView(nm)
-        val rk = label(g.rank.name, 13f, Color.parseColor("#7A5A2E"), false)
-        rk.gravity = Gravity.CENTER
-        card.addView(rk)
-        val stats = LinearLayout(this)
-        stats.orientation = LinearLayout.HORIZONTAL
-        val sp = LinearLayout.LayoutParams(0, WRAP, 1f)
-        stats.addView(statCell("Taç", g.save.crowns.toString()), sp)
-        stats.addView(statCell("Toplam kazanç", "₺" + Fmt.money(g.save.totalEarned)), LinearLayout.LayoutParams(0, WRAP, 1.4f))
-        stats.addView(statCell("Dokunuş", g.save.taps.toString()), LinearLayout.LayoutParams(0, WRAP, 1f))
-        card.addView(stats, lp(10))
+        nm.setSingleLine(true)
+        nameRow.addView(nm, LinearLayout.LayoutParams(0, WRAP, 1f))
+        val pen = UiButton(this, "✎", FrameStyle.GOLD)
+        pen.textSize = 15f
+        pen.setPadding(dp(10), dp(3), dp(10), dp(7))
+        pen.setOnClickListener { showProfileEdit() }
+        nameRow.addView(pen, LinearLayout.LayoutParams(WRAP, WRAP))
+        right.addView(nameRow, LinearLayout.LayoutParams(MATCH, WRAP))
+
+        val lvRow = LinearLayout(this)
+        lvRow.orientation = LinearLayout.HORIZONTAL
+        lvRow.gravity = Gravity.CENTER_VERTICAL
+        val lv = g.level()
+        lvRow.addView(label(T("Seviye") + " " + lv, 13f, FrameStyle.PARCH_CARD.text, true), LinearLayout.LayoutParams(WRAP, WRAP))
+        val xb = BarView(this)
+        xb.progress = g.levelFrac()
+        val xlp = LinearLayout.LayoutParams(0, dp(9), 1f)
+        xlp.setMargins(dp(8), 0, dp(8), 0)
+        lvRow.addView(xb, xlp)
+        lvRow.addView(label((lv + 1).toString(), 13f, Color.parseColor("#7A5A2E"), true), LinearLayout.LayoutParams(WRAP, WRAP))
+        right.addView(lvRow, lp(8))
+
+        val medals = LinearLayout(this)
+        medals.orientation = LinearLayout.HORIZONTAL
+        val earned = ArrayList<QuestDef>()
+        for (a in Achievements.list.reversed()) if (Achievements.has(g, a) && earned.size < 3) earned.add(a)
+        for (i in 0 until 3) {
+            val mv = MedalView(this, i < earned.size, 40)
+            val mlp = LinearLayout.LayoutParams(dp(40), dp(40))
+            mlp.rightMargin = dp(8)
+            medals.addView(mv, mlp)
+        }
+        right.addView(medals, lp(8))
+        val rlp = LinearLayout.LayoutParams(0, WRAP, 1f)
+        rlp.leftMargin = dp(12)
+        card.addView(right, rlp)
         col.addView(card, LinearLayout.LayoutParams(MATCH, WRAP))
 
-        // Kayıt
-        col.addView(section("İlerleme kaydı"), lp(16))
-        val copy = UiButton(this, "Kayıt kodunu kopyala", FrameStyle.GOLD)
-        copy.setOnClickListener { copyCode() }
-        col.addView(copy, lp(8))
-        col.addView(label("Kod, tam şu anki ilerlemenle üretilir.", 11f, Color.parseColor("#9FB0CC"), false), lp(3))
-        val pair = LinearLayout(this)
-        pair.orientation = LinearLayout.HORIZONTAL
-        val load = UiButton(this, "Kodla yükle", FrameStyle.SLATE_CARD)
-        load.textSize = 14f
-        load.setOnClickListener {
-            saveNow()
-            showCode(true)
-        }
-        val info = UiButton(this, "Kod nedir?", FrameStyle.SLATE_CARD)
-        info.textSize = 14f
-        info.setOnClickListener { showCodeInfo(false) }
-        val l1 = LinearLayout.LayoutParams(0, WRAP, 1f)
-        l1.rightMargin = dp(4)
-        val l2 = LinearLayout.LayoutParams(0, WRAP, 1f)
-        l2.leftMargin = dp(4)
-        pair.addView(load, l1)
-        pair.addView(info, l2)
-        col.addView(pair, lp(8))
+        // Oyun dili
+        col.addView(
+            infoRow(T("Oyun dili"), if (Lang.en) "English" else "Türkçe", FrameStyle.SLATE_CARD) { toggleLanguage() },
+            lp(14)
+        )
+
+        // İlerleme kodu
+        col.addView(infoRow(T("İlerleme kodum"), T("Kopyala"), FrameStyle.GOLD) { copyCode() }, lp(10))
+        col.addView(infoRow(T("İlerleme kodu nedir?"), T("İncele"), FrameStyle.SLATE_CARD) { showCodeInfo(false) }, lp(8))
+        col.addView(
+            infoRow(T("Kodla ilerleme yükle"), T("Yükle"), FrameStyle.SLATE_CARD) {
+                saveNow()
+                showCode(true)
+            },
+            lp(8)
+        )
+        col.addView(
+            infoRow(T("Bilgilendirme sitesi"), T("Link"), FrameStyle.SLATE_CARD) {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SITE_URL)))
+                } catch (e: Exception) {
+                    overlay.toast(T("Tarayıcı açılamadı"))
+                }
+            },
+            lp(8)
+        )
 
         // Ayarlar
-        col.addView(section("Ayarlar"), lp(16))
-        val snd = ToggleRow(this, "Ses efektleri", "Dokunma ve para sesleri", Icons.SOUND)
+        col.addView(section(T("Ayarlar")), lp(16))
+        val snd = ToggleRow(this, T("Ses efektleri"), T("Dokunma ve para sesleri"), Icons.SOUND)
         snd.setOnClickListener {
             soundOn = !soundOn
             refresh()
@@ -1716,7 +1753,7 @@ class MainActivity : Activity() {
         col.addView(snd, lp(8))
         soundBtn = snd
 
-        val mus = ToggleRow(this, "Müzik", "Arka plan müziği", Icons.NOTE)
+        val mus = ToggleRow(this, T("Müzik"), T("Arka plan müziği"), Icons.NOTE)
         mus.setOnClickListener {
             musicOn = !musicOn
             refresh()
@@ -1724,7 +1761,7 @@ class MainActivity : Activity() {
         col.addView(mus, lp(8))
         musicBtn = mus
 
-        val nt = ToggleRow(this, "Bildirimler", "Uzun süre uzak kalırsan hatırlatır", Icons.BELL)
+        val nt = ToggleRow(this, T("Bildirimler"), T("Uzun süre uzak kalırsan hatırlatır"), Icons.BELL)
         nt.setOnClickListener {
             notifOn = !notifOn
             if (notifOn) requestNotifPermission()
@@ -1733,15 +1770,83 @@ class MainActivity : Activity() {
         col.addView(nt, lp(8))
         notifBtn = nt
 
-        // Oyun
-        col.addView(section("Oyun"), lp(16))
-        val upd = UiButton(this, "Güncellemeleri kontrol et", FrameStyle.SLATE_CARD)
+        val upd = UiButton(this, T("Güncellemeleri kontrol et"), FrameStyle.SLATE_CARD)
         upd.setOnClickListener { checkUpdate(true) }
-        col.addView(upd, lp(8))
-        val ver = label("King of Kings  ·  Sürüm " + versionName() + "  ·  Zyven Studios", 11f, Color.parseColor("#9FB0CC"), false)
+        col.addView(upd, lp(12))
+
+        val ver = label("v" + versionName(), 18f, FrameStyle.SLATE.text, true)
         ver.gravity = Gravity.CENTER
-        col.addView(ver, lp(10))
+        col.addView(ver, lp(16))
+        val cp = label("© 2026 Zyven Studios", 12f, Color.parseColor("#9FB0CC"), false)
+        cp.gravity = Gravity.CENTER
+        col.addView(cp, lp(2))
         return pageScroll(col)
+    }
+
+    private fun toggleLanguage() {
+        Lang.en = !Lang.en
+        settings.edit().putString("lang", if (Lang.en) "en" else "tr").apply()
+        val g = game ?: return
+        showGame(g)
+        showTab(4)
+    }
+
+    private fun showProfileEdit() {
+        val g = game ?: return
+        val box = vcol()
+        box.addView(label(T("Adın"), 13f, Pal.TEXT, true), LinearLayout.LayoutParams(WRAP, WRAP))
+        val et = EditText(this)
+        et.setText(g.save.name)
+        et.setTextColor(Pal.TEXT)
+        et.setHintTextColor(Pal.SUB)
+        et.textSize = 16f
+        et.filters = arrayOf<InputFilter>(InputFilter.LengthFilter(16))
+        et.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        et.setSingleLine(true)
+        box.addView(et, lp(4))
+        val err = label("", 12f, Pal.RED, false)
+        box.addView(err, lp(4))
+        box.addView(label(T("Profil resmi"), 13f, Pal.TEXT, true), lp(10))
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER
+        var pick = g.save.avatar
+        val tiles = ArrayList<AvatarView>()
+        for (k in 0..1) {
+            val tile = AvatarView(this, k, g.save.crowns > 0, 84, 96)
+            tile.selectedFrame = (k == pick)
+            val kk = k
+            tile.setOnClickListener {
+                pick = kk
+                for (i in tiles.indices) tiles[i].selectedFrame = (i == kk)
+            }
+            tiles.add(tile)
+            val tlp = LinearLayout.LayoutParams(WRAP, WRAP)
+            tlp.setMargins(dp(8), dp(6), dp(8), 0)
+            row.addView(tile, tlp)
+        }
+        box.addView(row, LinearLayout.LayoutParams(MATCH, WRAP))
+        overlay.modalView(
+            T("Profilini düzenle"), box,
+            Overlay.Btn(T("Kaydet"), {
+                val raw = et.text.toString().trim()
+                g.save.name = raw
+                g.save.avatar = pick
+                saveNow()
+                showGame(g)
+                showTab(4)
+                overlay.toast(T("Profil güncellendi"))
+            }, {
+                val raw = et.text.toString().trim()
+                if (!NAME_RE.matches(raw)) {
+                    err.text = T("İsim 3-16 karakter olmalı; sadece harf, rakam, boşluk ve _ kullanabilirsin.")
+                    false
+                } else {
+                    true
+                }
+            }),
+            Overlay.Btn(T("Vazgeç"))
+        )
     }
 
     // ---------- otomatik tıklama uyarısı ----------
@@ -1764,8 +1869,8 @@ class MainActivity : Activity() {
             botWarnAt = now
             tg.reset()
             overlay.warn(
-                "Otomatik tıklama algılandı",
-                "Dokunuşların insan elinden gelmiyor gibi görünüyor. Oyunu otomatik tıklayıcı olmadan oyna.\n\nYanlış algılandıysa bu pencereyi kapatıp devam edebilirsin.",
+                T("Otomatik tıklama algılandı"),
+                T("Dokunuşların insan elinden gelmiyor gibi görünüyor. Oyunu otomatik tıklayıcı olmadan oyna.\n\nYanlış algılandıysa bu pencereyi kapatıp devam edebilirsin."),
                 { t, px, py -> botCheck(t, px, py) },
                 null
             )
@@ -1774,8 +1879,8 @@ class MainActivity : Activity() {
             tg.reset()
             overlay.closeTop()
             overlay.warn(
-                "Hile yapmayınız",
-                "Otomatik tıklamaya devam ediyorsun. Otomatik tıklayıcı kullanmak hile sayılır ve oyunu herkes için adaletsiz yapar.\n\nLütfen otomatik tıklayıcıyı kapat ve oyunu elinle oyna.",
+                T("Hile yapmayınız"),
+                T("Otomatik tıklamaya devam ediyorsun. Otomatik tıklayıcı kullanmak hile sayılır ve oyunu herkes için adaletsiz yapar.\n\nLütfen otomatik tıklayıcıyı kapat ve oyunu elinle oyna."),
                 { t, px, py -> botCheck(t, px, py) },
                 null
             )
@@ -1786,10 +1891,10 @@ class MainActivity : Activity() {
 
     private fun hintFor(step: Int): String {
         return when (step) {
-            1 -> "İlk işini satın al: yeşil düğmeye dokun."
-            2 -> "Çalışanın işe başladı! Süpürge yükseltmesi için para biriktir."
-            3 -> "Yeni sekme açıldı: Geliştirme'ye dokun, süpürgeni yükselt."
-            4 -> "Hedefler açıldı! İlk görevin ödülünü al."
+            1 -> T("İlk işini satın al: yeşil düğmeye dokun.")
+            2 -> T("Çalışanın işe başladı! Süpürge yükseltmesi için para biriktir.")
+            3 -> T("Yeni sekme açıldı: Geliştirme'ye dokun, süpürgeni yükselt.")
+            4 -> T("Hedefler açıldı! İlk görevin ödülünü al.")
             else -> ""
         }
     }
@@ -1799,12 +1904,12 @@ class MainActivity : Activity() {
         saveNow()
         Sfx.play(Sfx.UNLOCK, 0.5f, 1f)
         when (n) {
-            1 -> overlay.toast("Harika! Şimdi ilk işini satın al")
-            2 -> overlay.toast("İlk çalışanın işe başladı")
-            3 -> overlay.toast("Yeni bölüm açıldı: Geliştirme")
-            4 -> overlay.toast("Yeni bölüm açıldı: Hedefler")
+            1 -> overlay.toast(T("Harika! Şimdi ilk işini satın al"))
+            2 -> overlay.toast(T("İlk çalışanın işe başladı"))
+            3 -> overlay.toast(T("Yeni bölüm açıldı: Geliştirme"))
+            4 -> overlay.toast(T("Yeni bölüm açıldı: Hedefler"))
             5 -> {
-                overlay.toast("Öğretici bitti! Menü artık sağ üstteki profil kutusunda")
+                overlay.toast(T("Öğretici bitti! Menü artık sağ üstteki profil kutusunda"))
                 ui.postDelayed({ showCodeInfo(true) }, 900)
             }
         }
@@ -1838,18 +1943,18 @@ class MainActivity : Activity() {
         if (step >= 5 && g.canPromote() && !promoNotified) {
             promoNotified = true
             Sfx.play(Sfx.QUEST, 0.6f, 1f)
-            overlay.toast("Terfi hazır! Geliştirme sekmesine bak")
+            overlay.toast(T("Terfi hazır! Geliştirme sekmesine bak"))
         }
 
         // üst çubuk
         if (step == 0) {
             view.barProgress = (s.money / firstCost).toFloat()
-            view.barText = "İlk iş için ₺" + Fmt.money(s.money) + " / ₺" + Fmt.money(firstCost)
+            view.barText = T("İlk iş için ₺") + Fmt.money(s.money) + " / ₺" + Fmt.money(firstCost)
             view.pointHero = true
         } else if (step == 2) {
             val tc = g.tapUpgradeCost()
             view.barProgress = (s.money / tc).toFloat()
-            view.barText = "Süpürge yükseltmesi: ₺" + Fmt.money(s.money) + " / ₺" + Fmt.money(tc)
+            view.barText = T("Süpürge yükseltmesi: ₺") + Fmt.money(s.money) + " / ₺" + Fmt.money(tc)
             view.pointHero = false
         } else {
             view.barProgress = -1f
@@ -1887,10 +1992,12 @@ class MainActivity : Activity() {
         if (pbx != null) {
             val lv = g.level()
             pbx.level = lv
+            pbx.profile = g.save.avatar
+            pbx.crowned = g.save.crowns > 0
             pbx.xpFrac = g.levelFrac()
             if (lastLevel in 1 until lv && step >= 5) {
                 Sfx.play(Sfx.UNLOCK, 0.5f, 1.3f)
-                overlay.toast("Seviye atladın! Seviye " + lv)
+                overlay.toast(T("Seviye atladın! Seviye ") + lv)
             }
             lastLevel = lv
         }
@@ -1915,8 +2022,8 @@ class MainActivity : Activity() {
             val nm = g.nextMilestone(owned)
             setT(
                 row.sub,
-                "+" + Fmt.rate(g.perUnit(i)) + "/sn her biri" +
-                    (if (nm > 0) "  ·  ×2: " + nm else "  ·  tam çarpan")
+                "+" + Fmt.rate(g.perUnit(i)) + T("/sn her biri") +
+                    (if (nm > 0) "  ·  ×2: " + nm else T("  ·  tam çarpan"))
             )
             var prev = 0
             for (x in Game.MILESTONES) if (x <= owned) prev = x
@@ -1929,7 +2036,7 @@ class MainActivity : Activity() {
             row.btn.applyStyle(if (k >= 1) FrameStyle.GOOD else FrameStyle.DISABLED)
         }
         val mbb = modeBtn
-        if (mbb != null) setT(mbb, if (buyMode == Game.MODE_MAX) "Maks" else "×" + buyMode)
+        if (mbb != null) setT(mbb, if (buyMode == Game.MODE_MAX) T("Maks") else "×" + buyMode)
         if (jobRows.isNotEmpty()) pulse(jobRows[0].btn, step == 1)
     }
 
@@ -1938,13 +2045,13 @@ class MainActivity : Activity() {
         val ts = tapSub ?: return
         val tb = tapBtn ?: return
         val s = g.save
-        setT(tt, g.rank.tapName + "  ·  Sv " + s.tapLevel + "/" + Game.TAP_MAX_LEVEL)
-        setT(ts, "Dokunuş başına ₺" + Fmt.rate(g.tapValue()))
+        setT(tt, T(g.rank.tapName) + (if (Lang.en) "  ·  Lv " else "  ·  Sv ") + s.tapLevel + "/" + Game.TAP_MAX_LEVEL)
+        setT(ts, T("Dokunuş başına ₺") + Fmt.rate(g.tapValue()))
         if (g.tapMaxed()) {
-            setT(tb, "En üst\nseviye")
+            setT(tb, T("En üst\nseviye"))
             tb.applyStyle(FrameStyle.DISABLED)
         } else {
-            setT(tb, "Yükselt\n₺" + Fmt.money(g.tapUpgradeCost()))
+            setT(tb, T("Yükselt\n₺") + Fmt.money(g.tapUpgradeCost()))
             tb.applyStyle(if (s.money >= g.tapUpgradeCost()) FrameStyle.GOOD else FrameStyle.DISABLED)
         }
         pulse(tb, step == 3 && tab == 1)
@@ -1952,24 +2059,24 @@ class MainActivity : Activity() {
         val pnote = promoNote
         if (pbtn != null && pnote != null) {
             if (!g.hasNextRank()) {
-                val crownInfo = if (s.crowns > 0) "  Taçların: " + s.crowns + " (+%" + (s.crowns * Game.CROWN_BONUS * 100).toInt() + ")" else ""
+                val crownInfo = if (s.crowns > 0) T("  Taçların: ") + s.crowns + " (+%" + (s.crowns * Game.CROWN_BONUS * 100).toInt() + ")" else ""
                 if (g.canCrown()) {
                     pbtn.applyStyle(FrameStyle.GOLD)
-                    setT(pbtn, "Taç giy")
-                    setT(pnote, "Hazırsın! Şimdi +" + g.crownGain() + " Taç kazanırsın." + crownInfo)
+                    setT(pbtn, T("Taç giy"))
+                    setT(pnote, T("Hazırsın! Şimdi +") + g.crownGain() + T(" Taç kazanırsın.") + crownInfo)
                 } else {
                     pbtn.applyStyle(FrameStyle.DISABLED)
-                    setT(pbtn, "Taç giy")
-                    setT(pnote, "Taç için ₺" + Fmt.money(g.rank.promoTarget) + " kazan." + crownInfo)
+                    setT(pbtn, T("Taç giy"))
+                    setT(pnote, T("Taç için ₺") + Fmt.money(g.rank.promoTarget) + T(" kazan.") + crownInfo)
                 }
             } else if (g.canPromote()) {
                 pbtn.applyStyle(FrameStyle.GOLD)
-                setT(pbtn, "Terfi et")
-                setT(pnote, "Hazırsın! " + g.rank.nextName + " olmak için dokun.")
+                setT(pbtn, T("Terfi et"))
+                setT(pnote, T("Hazırsın! ") + T(g.rank.nextName) + T(" olmak için dokun."))
             } else {
                 pbtn.applyStyle(FrameStyle.DISABLED)
-                setT(pbtn, "Terfi et")
-                setT(pnote, "Terfi için ₺" + Fmt.money(g.rank.promoTarget) + " kazan.")
+                setT(pbtn, T("Terfi et"))
+                setT(pnote, T("Terfi için ₺") + Fmt.money(g.rank.promoTarget) + T(" kazan."))
             }
         }
         val kc = kartonCard
@@ -1978,10 +2085,10 @@ class MainActivity : Activity() {
         if (kb != null) {
             val left = cooldownLeft()
             if (left > 0L) {
-                setT(kb, "Bekle\n" + (left / 60000L) + ":" + String.format(java.util.Locale.US, "%02d", (left / 1000L) % 60L))
+                setT(kb, T("Bekle\n") + (left / 60000L) + ":" + String.format(java.util.Locale.US, "%02d", (left / 1000L) % 60L))
                 kb.applyStyle(FrameStyle.DISABLED)
             } else {
-                setT(kb, "Çiz")
+                setT(kb, T("Çiz"))
                 kb.applyStyle(FrameStyle.GOOD)
             }
         }
