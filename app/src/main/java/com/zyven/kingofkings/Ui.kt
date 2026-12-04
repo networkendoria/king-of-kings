@@ -751,7 +751,7 @@ class ToggleRow(ctx: Context, title: String, desc: String, icon: Int) : LinearLa
     }
 }
 
-/** Sağ üstteki profil kutusu: çöp adam çizimi; dokununca Menü açılır. */
+/** Sağ üstteki profil fotoğrafı (Subway Surfers tarzı): renkli arka plan önünde çöp adam portresi; dokununca Menü açılır. */
 class ProfileBox(ctx: Context) : View(ctx) {
     /** 0 ya da 1: iki varsayılan çöp adam profilinden hangisi. */
     var profile = 0
@@ -765,9 +765,11 @@ class ProfileBox(ctx: Context) : View(ctx) {
             invalidate()
         }
 
-    private val bg = BevelDrawable(ctx, FrameStyle.SLATE_CARD, 12f, false, 3f)
-    private val bgOpen = BevelDrawable(ctx, FrameStyle.GOLD, 12f, false, 3f)
+    private val frame = BevelDrawable(ctx, FrameStyle.GOLD, 14f, false, 3f)
+    private val frameOpen = BevelDrawable(ctx, FrameStyle.GOOD, 14f, false, 3f)
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val clip = Path()
+    private val r = RectF()
     private val pressedState = intArrayOf(android.R.attr.state_pressed)
     private val normalState = intArrayOf()
 
@@ -780,41 +782,92 @@ class ProfileBox(ctx: Context) : View(ctx) {
         return super.performClick()
     }
 
+    private fun thick(c: Canvas, x1: Float, y1: Float, x2: Float, y2: Float, w: Float, fill: Int) {
+        p.style = Paint.Style.STROKE
+        p.strokeCap = Paint.Cap.ROUND
+        p.color = Color.parseColor("#1B1B24")
+        p.strokeWidth = w + context.dpf(3f)
+        c.drawLine(x1, y1, x2, y2, p)
+        p.color = fill
+        p.strokeWidth = w
+        c.drawLine(x1, y1, x2, y2, p)
+    }
+
     override fun onDraw(c: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
-        val b = if (open) bgOpen else bg
-        b.setBounds(0, 0, width, height)
-        b.setState(if (isPressed) pressedState else normalState)
-        b.draw(c)
+        val fr = if (open) frameOpen else frame
+        fr.setBounds(0, 0, width, height)
+        fr.setState(if (isPressed) pressedState else normalState)
+        fr.draw(c)
 
-        val ink = if (open) Color.parseColor("#2A1604") else Color.parseColor("#EAF0FA")
+        // portre alanı: çerçevenin içi
+        val m = context.dpf(5f)
+        val bot = h - context.dpf(8f)
+        r.set(m, m, w - m, bot)
+        clip.reset()
+        clip.addRoundRect(r, context.dpf(9f), context.dpf(9f), Path.Direction.CW)
+        c.save()
+        c.clipPath(clip)
+
+        val skyTop = if (profile == 0) Color.parseColor("#6EC3FF") else Color.parseColor("#FFB46B")
+        val skyBot = if (profile == 0) Color.parseColor("#2F7BD8") else Color.parseColor("#E5603A")
+        val shirt = if (profile == 0) Color.parseColor("#2FA86B") else Color.parseColor("#3F6FE0")
+        p.style = Paint.Style.FILL
+        p.shader = LinearGradient(0f, r.top, 0f, r.bottom, skyTop, skyBot, Shader.TileMode.CLAMP)
+        c.drawRect(r, p)
+        p.shader = null
+
+        val cx = w / 2f
+        val ph = r.height()
+        val pw = r.width()
+        // gövde ve kollar (çöp adam gibi kalın çizgiler)
+        val neckY = r.top + ph * 0.56f
+        thick(c, cx, neckY, cx, r.bottom + ph * 0.1f, pw * 0.22f, shirt)
+        thick(c, cx, neckY + ph * 0.10f, cx - pw * 0.40f, r.bottom + ph * 0.05f, pw * 0.13f, shirt)
+        thick(c, cx, neckY + ph * 0.10f, cx + pw * 0.40f, r.bottom + ph * 0.05f, pw * 0.13f, shirt)
+        // kafa
+        val hr = pw * 0.27f
+        val hy = r.top + ph * 0.34f
+        p.style = Paint.Style.FILL
+        p.color = Color.parseColor("#FFE2B8")
+        c.drawCircle(cx, hy, hr, p)
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = context.dpf(2.2f)
+        p.color = Color.parseColor("#1B1B24")
+        c.drawCircle(cx, hy, hr, p)
+        // yüz
+        p.style = Paint.Style.FILL
+        p.color = Color.parseColor("#1B1B24")
+        c.drawCircle(cx - hr * 0.38f, hy - hr * 0.05f, hr * 0.11f, p)
+        c.drawCircle(cx + hr * 0.38f, hy - hr * 0.05f, hr * 0.11f, p)
         p.style = Paint.Style.STROKE
         p.strokeCap = Paint.Cap.ROUND
-        p.strokeJoin = Paint.Join.ROUND
-        p.strokeWidth = w * 0.06f
-        p.color = ink
-        val cx = w / 2f
-        val s = h * 0.78f
-        val top = h * 0.08f
-        val hr = s * 0.15f
-        val hy = top + hr + s * 0.02f
-        c.drawCircle(cx, hy, hr, p)
-        val neck = hy + hr
-        val hip = neck + s * 0.30f
-        c.drawLine(cx, neck, cx, hip, p)
-        c.drawLine(cx - s * 0.20f, neck + s * 0.12f, cx + s * 0.20f, neck + s * 0.12f, p)
-        c.drawLine(cx, hip, cx - s * 0.14f, hip + s * 0.24f, p)
-        c.drawLine(cx, hip, cx + s * 0.14f, hip + s * 0.24f, p)
+        p.strokeWidth = context.dpf(2f)
+        r.set(cx - hr * 0.45f, hy + hr * 0.02f, cx + hr * 0.45f, hy + hr * 0.62f)
+        c.drawArc(r, 20f, 140f, false, p)
         if (profile == 1) {
-            // ikinci profil: şapkalı
-            c.drawLine(cx - hr * 1.2f, hy - hr * 0.7f, cx + hr * 1.2f, hy - hr * 0.7f, p)
-            c.drawLine(cx - hr * 0.7f, hy - hr * 0.7f, cx - hr * 0.7f, hy - hr * 1.5f, p)
-            c.drawLine(cx + hr * 0.7f, hy - hr * 0.7f, cx + hr * 0.7f, hy - hr * 1.5f, p)
-            c.drawLine(cx - hr * 0.7f, hy - hr * 1.5f, cx + hr * 0.7f, hy - hr * 1.5f, p)
+            // ikinci profil: kırmızı şapka
+            p.style = Paint.Style.FILL
+            p.color = Color.parseColor("#D8322B")
+            val ty = hy - hr * 0.55f
+            r.set(cx - hr * 1.0f, ty - hr * 0.75f, cx + hr * 1.0f, ty + hr * 0.5f)
+            c.drawArc(r, 180f, 180f, true, p)
+            r.set(cx - hr * 0.2f, ty - hr * 0.05f, cx + hr * 1.35f, ty + hr * 0.28f)
+            c.drawRoundRect(r, hr * 0.15f, hr * 0.15f, p)
         }
-        // küçük gülümseme
-        p.strokeWidth = w * 0.035f
-        c.drawArc(cx - hr * 0.5f, hy - hr * 0.1f, cx + hr * 0.5f, hy + hr * 0.55f, 20f, 140f, false, p)
+        c.restore()
+
+        // alt şerit: menü olduğunu gösteren üç çizgi
+        val by = h - context.dpf(8f)
+        p.style = Paint.Style.STROKE
+        p.strokeCap = Paint.Cap.ROUND
+        p.strokeWidth = context.dpf(1.8f)
+        p.color = if (open) Color.parseColor("#0C3A1B") else Color.parseColor("#6B3F0A")
+        val lw = context.dpf(9f)
+        for (i in -1..1) {
+            val y = by + context.dpf(4f) + i * context.dpf(2.2f)
+            c.drawLine(cx - lw / 2f, y, cx + lw / 2f, y, p)
+        }
     }
 }

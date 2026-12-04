@@ -1178,7 +1178,7 @@ class MainActivity : Activity() {
         topFrame.addView(view, FrameLayout.LayoutParams(MATCH, MATCH))
         val pb = ProfileBox(this)
         pb.setOnClickListener { onProfileClick() }
-        val pbs = dp(56)
+        val pbs = dp(64)
         val pblp = FrameLayout.LayoutParams(pbs, pbs)
         pblp.gravity = Gravity.TOP or Gravity.END
         pblp.topMargin = dp(8)

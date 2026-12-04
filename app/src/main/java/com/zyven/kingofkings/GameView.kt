@@ -312,7 +312,7 @@ class GameView(context: Context, private val game: Game) : View(context) {
         text.textSize = sp(20f)
         val rankLine = game.rank.name.uppercase() + "  ·  " + game.rank.place
         // sağ üstteki profil kutusuna çarpmasın: sığmıyorsa küçült
-        val room = w - 2f * dp(72f)
+        val room = w - 2f * dp(80f)
         val tw = text.measureText(rankLine)
         if (tw > room) text.textSize = maxOf(sp(12f), sp(20f) * room / tw)
         c.drawText(rankLine, cx, dp(30f), text)
