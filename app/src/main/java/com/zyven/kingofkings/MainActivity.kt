@@ -84,6 +84,7 @@ class MainActivity : Activity() {
     private var modeRow: LinearLayout? = null
     private var modeBtn: UiButton? = null
     private var profileBox: ProfileBox? = null
+    private var lastLevel = -1
     private var tapTitle: TextView? = null
     private var tapSub: TextView? = null
     private var tapBtn: UiButton? = null
@@ -1156,6 +1157,7 @@ class MainActivity : Activity() {
         jobRows.clear()
         modeBtns.clear()
         modeBtn = null
+        lastLevel = -1
         claimBtns = ArrayList()
         questSig = ""
 
@@ -1179,7 +1181,7 @@ class MainActivity : Activity() {
         val pb = ProfileBox(this)
         pb.setOnClickListener { onProfileClick() }
         val pbs = dp(64)
-        val pblp = FrameLayout.LayoutParams(pbs, pbs)
+        val pblp = FrameLayout.LayoutParams(pbs, dp(84))
         pblp.gravity = Gravity.TOP or Gravity.END
         pblp.topMargin = dp(8)
         pblp.rightMargin = dp(8)
@@ -1809,6 +1811,17 @@ class MainActivity : Activity() {
         refreshPower(g, step)
         refreshQuests(g, step)
         refreshMenu()
+        val pbx = profileBox
+        if (pbx != null) {
+            val lv = g.level()
+            pbx.level = lv
+            pbx.xpFrac = g.levelFrac()
+            if (lastLevel in 1 until lv && step >= 5) {
+                Sfx.play(Sfx.UNLOCK, 0.5f, 1.3f)
+                overlay.toast("Seviye atladın! Seviye " + lv)
+            }
+            lastLevel = lv
+        }
         updateCoach(step)
     }
 

@@ -13,7 +13,7 @@ android {
         targetSdk = 34
         // Her GitHub derlemesinde numara artar; Android bunu "güncelleme" olarak görür.
         versionCode = 100 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
-        versionName = "0.6.2"
+        versionName = "0.7.0"
     }
 
     // Sabit imza: anahtar repoda tutulmaz. GitHub Secret'tan (KK_KEYSTORE_B64) iş akışında app/kk-signing.jks olarak yazılır.

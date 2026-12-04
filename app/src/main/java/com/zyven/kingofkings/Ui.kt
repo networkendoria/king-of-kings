@@ -764,6 +764,20 @@ class ProfileBox(ctx: Context) : View(ctx) {
             field = v
             invalidate()
         }
+    var level = 1
+        set(v) {
+            if (v != field) {
+                field = v
+                invalidate()
+            }
+        }
+    var xpFrac = 0f
+        set(v) {
+            if (v != field) {
+                field = v
+                invalidate()
+            }
+        }
 
     private val frame = BevelDrawable(ctx, FrameStyle.GOLD, 14f, false, 3f)
     private val frameOpen = BevelDrawable(ctx, FrameStyle.GOOD, 14f, false, 3f)
@@ -803,7 +817,7 @@ class ProfileBox(ctx: Context) : View(ctx) {
 
         // portre alanı: çerçevenin içi
         val m = context.dpf(5f)
-        val bot = h - context.dpf(8f)
+        val bot = h - context.dpf(24f)
         r.set(m, m, w - m, bot)
         clip.reset()
         clip.addRoundRect(r, context.dpf(9f), context.dpf(9f), Path.Direction.CW)
@@ -858,16 +872,32 @@ class ProfileBox(ctx: Context) : View(ctx) {
         }
         c.restore()
 
-        // alt şerit: menü olduğunu gösteren üç çizgi
-        val by = h - context.dpf(8f)
-        p.style = Paint.Style.STROKE
-        p.strokeCap = Paint.Cap.ROUND
-        p.strokeWidth = context.dpf(1.8f)
-        p.color = if (open) Color.parseColor("#0C3A1B") else Color.parseColor("#6B3F0A")
-        val lw = context.dpf(9f)
-        for (i in -1..1) {
-            val y = by + context.dpf(4f) + i * context.dpf(2.2f)
-            c.drawLine(cx - lw / 2f, y, cx + lw / 2f, y, p)
+        // XP çubuğu ve seviye rozeti
+        val barH = context.dpf(9f)
+        val barTop = h - context.dpf(18f)
+        val barL = w * 0.34f
+        val barR = w - m - context.dpf(1f)
+        p.style = Paint.Style.FILL
+        p.color = Color.parseColor("#1B1B24")
+        r.set(barL, barTop, barR, barTop + barH)
+        c.drawRoundRect(r, barH / 2f, barH / 2f, p)
+        val f = if (xpFrac < 0f) 0f else if (xpFrac > 1f) 1f else xpFrac
+        if (f > 0f) {
+            p.color = Color.parseColor("#58C877")
+            r.set(barL + context.dpf(1.5f), barTop + context.dpf(1.5f), barL + context.dpf(1.5f) + (barR - barL - context.dpf(3f)) * f, barTop + barH - context.dpf(1.5f))
+            c.drawRoundRect(r, barH / 2f, barH / 2f, p)
         }
+        val br = context.dpf(11f)
+        val bx = m + br
+        val by = barTop + barH / 2f
+        p.color = Color.parseColor("#1B1B24")
+        c.drawCircle(bx, by, br + context.dpf(1.5f), p)
+        p.color = Color.parseColor("#FFD66E")
+        c.drawCircle(bx, by, br, p)
+        p.color = Color.parseColor("#2A1604")
+        p.typeface = Typeface.DEFAULT_BOLD
+        p.textAlign = Paint.Align.CENTER
+        p.textSize = context.dpf(if (level >= 100) 9f else 12f)
+        c.drawText(level.toString(), bx, by + context.dpf(4.2f), p)
     }
 }

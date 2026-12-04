@@ -238,6 +238,16 @@ class Game(val save: SaveData) {
         return v
     }
 
+    /** Profil XP'si: toplam kazancın logaritması (her ×10 kazanç yaklaşık 100 XP) + alınan her görev için 25 XP. Sadece görseldir, dengeyi etkilemez. */
+    fun xp(): Int {
+        val a = (30.0 * ln(1.0 + save.totalEarned / 500.0) / ln(2.0)).toInt()
+        return a + 25 * java.lang.Long.bitCount(save.qDone)
+    }
+
+    fun level(): Int = xp() / 100 + 1
+
+    fun levelFrac(): Float = (xp() % 100) / 100f
+
     fun tap(): Double {
         val v = tapValue()
         add(v)

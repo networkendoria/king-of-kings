@@ -9,6 +9,7 @@ Android çerçevesiyle (AndroidX/Compose yok) Kotlin ile yazıldı; ekranlar kod
 - **Otomatik tıklayıcı uyarısı (v0.5.5):** İnsan elinin yapamayacağı dokunuş örüntüleri (aynı noktaya robot gibi eşit aralıklı, saniyede 14+ dokunuş, ya da dokunuş gönderen erişilebilirlik hizmeti açıkken çok düzenli hızlı dokunuş) algılanırsa kırmızı uyarı çıkar; birkaç saniye devam ederse ikinci uyarı çıkar. Normal oyuncu etkilenmez.
 - **Akıllı güncelleme (v0.5.6):** Wi-Fi'de yeni sürüm sormadan indirilir ve kurulum ekranı açılır; mobil veride boyutu söyleyip sorar. Android güvenliği gereği son "Güncelle" onayı sistemden gelir.
 - **Yeni yerleşim (v0.6.0):** Alt sekmeler Yükseltme / Geliştirme / Hedefler. Menü sağ üstteki profil kutusunda (çöp adam). Alım çarpanı tek düğmeyle döner: ×1 → ×5 → ×20 → ×25 → Maks.
+- **Seviye ve XP (v0.7.0):** Profil portresinin altında seviye rozeti ve XP çubuğu. XP, toplam kazancın logaritmasından (her ×10 kazanç ≈ 100 XP) ve alınan görevlerden (25 XP) gelir; sadece görseldir, dengeyi etkilemez.
 
 - **Rütbeler:** Kapıcı (Apartman), Çöpçü (Sokak), Pazar Esnafı (Pazar Yeri), Köy Muhtarı (Köy Meydanı). Gerçek terfi var: işler ve dokunma yükseltmesi sıfırlanır, kalıcı +%25 kazanç bonusu kazanılır.
 - **Taç (prestij):** Son rütbede hedefe ulaşınca Taç giyilir. Rütbe Kapıcı'ya döner; her Taç kalıcı +%50 kazanç verir. Bir turda ne kadar çok kazanırsan o kadar çok Taç alırsın.
