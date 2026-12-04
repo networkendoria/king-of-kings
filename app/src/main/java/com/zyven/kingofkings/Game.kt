@@ -164,7 +164,7 @@ class Game(val save: SaveData) {
         val MILESTONES = intArrayOf(25, 50, 100, 200, 400)
         const val TAP_BASE_COST = 100.0
         const val OFFLINE_CAP_SEC = 86_400.0   // en fazla 24 saat sayılır
-        const val OFFLINE_PER_SEC = 2.0        // oyun kapalıyken her saniye için sabit kazanç (₺)
+        const val OFFLINE_PER_SEC = 40.0 // oyun kapalıyken her saniye için sabit kazanç (₺)
         const val TAP_COST_GROWTH = 2.6
         const val TAP_MAX_LEVEL = 40
         const val CROWN_BONUS = 0.5

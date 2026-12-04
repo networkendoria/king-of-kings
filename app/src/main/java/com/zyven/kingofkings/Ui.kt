@@ -224,6 +224,9 @@ object Icons {
     const val SCROLL = 2
     const val MENU = 3
     const val LOCK = 4
+    const val SOUND = 5
+    const val NOTE = 6
+    const val BELL = 7
 
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
@@ -296,6 +299,49 @@ object Icons {
                 c.drawRoundRect(r, s * 0.08f, s * 0.08f, p)
                 p.color = ink
                 c.drawCircle(cx, cy + s * 0.16f, s * 0.06f, p)
+            }
+            SOUND -> {
+                p.style = Paint.Style.FILL
+                p.color = color
+                path.reset()
+                path.moveTo(cx - s * 0.36f, cy - s * 0.14f)
+                path.lineTo(cx - s * 0.16f, cy - s * 0.14f)
+                path.lineTo(cx + s * 0.06f, cy - s * 0.34f)
+                path.lineTo(cx + s * 0.06f, cy + s * 0.34f)
+                path.lineTo(cx - s * 0.16f, cy + s * 0.14f)
+                path.lineTo(cx - s * 0.36f, cy + s * 0.14f)
+                path.close()
+                c.drawPath(path, p)
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = s * 0.09f
+                for (i in 1..2) {
+                    val rr = s * (0.14f + 0.14f * i)
+                    r.set(cx + s * 0.06f - rr, cy - rr, cx + s * 0.06f + rr, cy + rr)
+                    c.drawArc(r, -45f, 90f, false, p)
+                }
+            }
+            NOTE -> {
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = s * 0.1f
+                p.color = color
+                c.drawLine(cx + s * 0.14f, cy - s * 0.36f, cx + s * 0.14f, cy + s * 0.2f, p)
+                c.drawLine(cx + s * 0.14f, cy - s * 0.36f, cx + s * 0.38f, cy - s * 0.24f, p)
+                p.style = Paint.Style.FILL
+                r.set(cx - s * 0.14f, cy + s * 0.1f, cx + s * 0.16f, cy + s * 0.36f)
+                c.drawOval(r, p)
+            }
+            BELL -> {
+                p.style = Paint.Style.FILL
+                p.color = color
+                path.reset()
+                path.moveTo(cx - s * 0.34f, cy + s * 0.2f)
+                path.quadTo(cx - s * 0.26f, cy + s * 0.04f, cx - s * 0.26f, cy - s * 0.1f)
+                path.quadTo(cx - s * 0.26f, cy - s * 0.36f, cx, cy - s * 0.36f)
+                path.quadTo(cx + s * 0.26f, cy - s * 0.36f, cx + s * 0.26f, cy - s * 0.1f)
+                path.quadTo(cx + s * 0.26f, cy + s * 0.04f, cx + s * 0.34f, cy + s * 0.2f)
+                path.close()
+                c.drawPath(path, p)
+                c.drawCircle(cx, cy + s * 0.32f, s * 0.08f, p)
             }
         }
     }
@@ -528,5 +574,89 @@ class Overlay(private val ctx: Context, private val host: FrameLayout) {
         dim.animate().alpha(1f).setDuration(160).start()
         card.animate().scaleX(1f).scaleY(1f).setDuration(160).start()
         Sfx.play(Sfx.UNLOCK, 0.35f, 1.2f)
+    }
+}
+
+/** Açık/kapalı kaydırıcı: yeşil = açık. */
+class PillSwitch(ctx: Context) : View(ctx) {
+    var on = false
+        set(v) {
+            field = v
+            invalidate()
+        }
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val r = RectF()
+
+    override fun onMeasure(w: Int, h: Int) {
+        setMeasuredDimension(context.dpi(54), context.dpi(30))
+    }
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        r.set(0f, 0f, w, h)
+        p.style = Paint.Style.FILL
+        p.color = if (on) Color.parseColor("#25823F") else Color.parseColor("#2A2230")
+        c.drawRoundRect(r, h / 2f, h / 2f, p)
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = context.dpf(2f)
+        p.color = if (on) Color.parseColor("#C4F7D0") else Color.parseColor("#6D6275")
+        r.inset(p.strokeWidth / 2f, p.strokeWidth / 2f)
+        c.drawRoundRect(r, h / 2f, h / 2f, p)
+        val kr = h * 0.34f
+        val kx = if (on) w - h / 2f else h / 2f
+        p.style = Paint.Style.FILL
+        p.color = if (on) Color.parseColor("#F4FFF6") else Color.parseColor("#A99FB0")
+        c.drawCircle(kx, h / 2f, kr, p)
+    }
+}
+
+/** Ayar satırı: solda başlık ve açıklama, sağda açma/kapama kaydırıcısı. */
+class ToggleRow(ctx: Context, title: String, desc: String, icon: Int) : LinearLayout(ctx) {
+    private val sw = PillSwitch(ctx)
+
+    init {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        background = BevelDrawable(ctx, FrameStyle.SLATE_CARD, 12f, false, 3f)
+        setPadding(ctx.dpi(12), ctx.dpi(10), ctx.dpi(14), ctx.dpi(13))
+        isClickable = true
+        val ic = object : View(ctx) {
+            override fun onMeasure(w: Int, h: Int) {
+                setMeasuredDimension(ctx.dpi(34), ctx.dpi(34))
+            }
+
+            override fun onDraw(c: Canvas) {
+                val s = width.toFloat()
+                Icons.draw(c, icon, s / 2f, s / 2f, s * 0.8f, Pal.GOLD, FrameStyle.SLATE_CARD.rimDark)
+            }
+        }
+        addView(ic, LayoutParams(ctx.dpi(34), ctx.dpi(34)))
+        val col = LinearLayout(ctx)
+        col.orientation = VERTICAL
+        val t = TextView(ctx)
+        t.text = title
+        t.textSize = 15f
+        t.typeface = Typeface.DEFAULT_BOLD
+        t.setTextColor(FrameStyle.SLATE_CARD.text)
+        col.addView(t)
+        val d = TextView(ctx)
+        d.text = desc
+        d.textSize = 11f
+        d.setTextColor(Color.parseColor("#9FB0CC"))
+        col.addView(d)
+        val cp = LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        cp.leftMargin = ctx.dpi(10)
+        addView(col, cp)
+        addView(sw, LayoutParams(ctx.dpi(54), ctx.dpi(30)))
+    }
+
+    fun set(on: Boolean) {
+        sw.on = on
+    }
+
+    override fun performClick(): Boolean {
+        Sfx.play(Sfx.CLICK, 0.5f, 1f)
+        return super.performClick()
     }
 }

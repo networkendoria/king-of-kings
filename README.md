@@ -5,14 +5,14 @@ Android çerçevesiyle (AndroidX/Compose yok) Kotlin ile yazıldı; ekranlar kod
 
 ## Şu an oyunda olanlar (v0.5.2)
 
-- **Saat koruması (v0.5.2):** Telefonun saatini değiştirerek hile yapılamaz. Çevrimdışı kazanç, açılıştan beri geçen süre sayacıyla hesaplanır; telefon yeniden başlatılırsa internetten gerçek saat doğrulanır (fark 5 dk üzeriyse o seferlik kazanç verilmez, internet yoksa en fazla 30 dk). Günlük görevler ve karton bekleme süresi de güvenilir saati kullanır.
+- **Saat koruması (v0.5.4):** Telefonun saatini değiştirerek hile yapılamaz. Çevrimdışı kazanç, açılıştan beri geçen süre sayacıyla hesaplanır; telefon yeniden başlatılırsa iki ayrı siteden alınan gerçek saatle doğrulanır (fark 5 dk üzeriyse o seferlik kazanç verilmez). İnternet yoksa en fazla 30 dk, doğrulanmamış toplam en fazla 1 saat verilir. Günlük görevler ve karton bekleme süresi de güvenilir saati kullanır.
 
 - **Rütbeler:** Kapıcı (Apartman), Çöpçü (Sokak), Pazar Esnafı (Pazar Yeri), Köy Muhtarı (Köy Meydanı). Gerçek terfi var: işler ve dokunma yükseltmesi sıfırlanır, kalıcı +%25 kazanç bonusu kazanılır.
 - **Taç (prestij):** Son rütbede hedefe ulaşınca Taç giyilir. Rütbe Kapıcı'ya döner; her Taç kalıcı +%50 kazanç verir. Bir turda ne kadar çok kazanırsan o kadar çok Taç alırsın.
 - **Ekonomi:** Her rütbede 5 iş, 25/50/100/200/400 adette ×2 çarpan, dokunma yükseltmesi (40 seviye). Terfi hedefleri: 2,5M / 6M / 18M / 40M.
 - **Öğretici:** Karartılmış ekranda sadece dokunulacak yer parlak kalır; menüler sırayla açılır.
 - **Görevler:** 3 günlük görev ve 15 kalıcı hedef (rütbe ve Taç görevleri dahil), para ödüllü.
-- **Çevrimdışı kazanç:** Kapalıyken her saniye için sabit ₺2 (çalışan/çarpan etkilemez, en fazla 24 saat); belirli aralıklarla hatırlatma bildirimi (22:00–09:00 arası sessiz). Bildirim metni rütbenin karakterine göre değişir.
+- **Çevrimdışı kazanç:** Kapalıyken her saniye için sabit ₺40 (çalışan/çarpan etkilemez, en fazla 24 saat); belirli aralıklarla hatırlatma bildirimi (22:00–09:00 arası sessiz). Bildirim metni rütbenin karakterine göre değişir.
 - **Canlı sahne:** Karakter konuşma balonları, rastgele altın bahşiş olayı.
 - **Çöpçü hikâye sahnesi:** Çöpçü'ye geçince kısa bir animasyon oynar: çöpün arasında bir karton bulunur. Karton Levha ancak bu sahneden sonra açılır.
 - **Karton Levha (demo):** Sadece Çöpçü rütbesinde, sahneden sonra. Kartona parmakla çiz; sade ve net çizim daha çok yardım getirir, karalama işe yaramaz. 5 dakikada bir.

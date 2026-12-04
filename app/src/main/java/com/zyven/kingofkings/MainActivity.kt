@@ -90,9 +90,9 @@ class MainActivity : Activity() {
     private var questCol: LinearLayout? = null
     private var questSig = ""
     private var claimBtns = ArrayList<UiButton>()
-    private var soundBtn: UiButton? = null
-    private var notifBtn: UiButton? = null
-    private var musicBtn: UiButton? = null
+    private var soundBtn: ToggleRow? = null
+    private var notifBtn: ToggleRow? = null
+    private var musicBtn: ToggleRow? = null
     private var lastStep = -1
     private var promoBtn: UiButton? = null
     private var promoNote: TextView? = null
@@ -528,6 +528,7 @@ class MainActivity : Activity() {
         d.lastSeen = System.currentTimeMillis() // yüklenen kod için çevrimdışı kazanç verilmez
         d.tElapsed = android.os.SystemClock.elapsedRealtime()
         d.tBoot = TimeGuard.bootCount(this)
+        d.tBootId = TimeGuard.bootId()
         store.save(d)
         startGame(d, false)
         overlay.toast("İlerleme yüklendi. Hoş geldin " + d.name + "!")
@@ -586,10 +587,8 @@ class MainActivity : Activity() {
         val g = game ?: return
         if (offlineBusy) return
         val r0 = TimeGuard.offline(this, g.save, 0L)
-        val sameBoot = TimeGuard.bootCount(this) == g.save.tBoot && g.save.tElapsed > 0L &&
-            android.os.SystemClock.elapsedRealtime() >= g.save.tElapsed
-        if (sameBoot) {
-            finishOffline(g, r0)
+        if (!r0.unverified && !r0.skew && TimeGuard.isSameBoot(this, g.save)) {
+            finishOffline(g, r0, false)
             return
         }
         // Telefon yeniden başlatılmış (ya da eski kayıt): gerçek saati internetten doğrula
@@ -601,14 +600,15 @@ class MainActivity : Activity() {
                 if (game === g) {
                     val r = TimeGuard.offline(this, g.save, srv)
                     if (srv > 0L) TimeGuard.setAnchor(srv)
-                    finishOffline(g, r)
+                    finishOffline(g, r, srv > 0L)
                 }
             }
         }.start()
     }
 
-    private fun finishOffline(g: Game, r: TimeGuard.Result) {
+    private fun finishOffline(g: Game, r: TimeGuard.Result, verified: Boolean) {
         g.rollDay(TimeGuard.now(this, g.save))
+        if (verified) g.save.tUnver = 0.0
         if (r.skew) {
             overlay.modal(
                 "Telefon saatin yanlış görünüyor",
@@ -618,13 +618,14 @@ class MainActivity : Activity() {
             saveNow()
             return
         }
+        if (r.unverified) g.save.tUnver += r.seconds
         val e = g.applyOffline(r.seconds)
         saveNow()
         if (e > 0.0) {
             Sfx.play(Sfx.COIN, 0.6f, 1f)
             overlay.modal(
                 "Hoş geldin!",
-                "Sen yokken çalışanların ₺" + Fmt.money(e) + " kazandı.\n(Oyun kapalıyken her saniye için ₺2 birikir.)",
+                "Sen yokken çalışanların ₺" + Fmt.money(e) + " kazandı.\n(Oyun kapalıyken her saniye için ₺40 birikir.)",
                 Overlay.Btn("Harika")
             )
         }
@@ -1487,28 +1488,84 @@ class MainActivity : Activity() {
         return card
     }
 
+    private fun section(title: String): View {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        val t = label(title, 13f, Pal.GOLD, true)
+        row.addView(t, LinearLayout.LayoutParams(WRAP, WRAP))
+        val line = View(this)
+        line.setBackgroundColor(Color.parseColor("#55F2B632"))
+        val lpl = LinearLayout.LayoutParams(0, dp(1), 1f)
+        lpl.leftMargin = dp(8)
+        row.addView(line, lpl)
+        return row
+    }
+
+    private fun statCell(title: String, value: String): LinearLayout {
+        val c = LinearLayout(this)
+        c.orientation = LinearLayout.VERTICAL
+        c.gravity = Gravity.CENTER
+        val v = label(value, 16f, FrameStyle.PARCH_CARD.text, true)
+        v.gravity = Gravity.CENTER
+        c.addView(v)
+        val t = label(title, 11f, Color.parseColor("#7A5A2E"), false)
+        t.gravity = Gravity.CENTER
+        c.addView(t)
+        return c
+    }
+
     private fun buildMenuPage(g: Game): View {
         val col = vcol()
-        col.addView(label("Oyuncu: " + g.save.name, 16f, FrameStyle.SLATE.text, true), LinearLayout.LayoutParams(WRAP, WRAP))
-        col.addView(label("Sürüm " + versionName(), 12f, Color.parseColor("#9FB0CC"), false), lp(1))
 
+        // Oyuncu kartı
+        val card = LinearLayout(this)
+        card.orientation = LinearLayout.VERTICAL
+        card.background = BevelDrawable(this, FrameStyle.PARCH_CARD, 14f, true, 4f)
+        card.setPadding(dp(14), dp(12), dp(14), dp(16))
+        val nm = label(g.save.name, 20f, FrameStyle.PARCH_CARD.text, true)
+        nm.gravity = Gravity.CENTER
+        card.addView(nm)
+        val rk = label(g.rank.name, 13f, Color.parseColor("#7A5A2E"), false)
+        rk.gravity = Gravity.CENTER
+        card.addView(rk)
+        val stats = LinearLayout(this)
+        stats.orientation = LinearLayout.HORIZONTAL
+        val sp = LinearLayout.LayoutParams(0, WRAP, 1f)
+        stats.addView(statCell("Taç", g.save.crowns.toString()), sp)
+        stats.addView(statCell("Toplam kazanç", "₺" + Fmt.money(g.save.totalEarned)), LinearLayout.LayoutParams(0, WRAP, 1.4f))
+        stats.addView(statCell("Dokunuş", g.save.taps.toString()), LinearLayout.LayoutParams(0, WRAP, 1f))
+        card.addView(stats, lp(10))
+        col.addView(card, LinearLayout.LayoutParams(MATCH, WRAP))
+
+        // Kayıt
+        col.addView(section("İlerleme kaydı"), lp(16))
         val copy = UiButton(this, "Kayıt kodunu kopyala", FrameStyle.GOLD)
         copy.setOnClickListener { copyCode() }
-        col.addView(copy, lp(10))
-        col.addView(label("Kod, tam şu anki ilerlemenle üretilir.", 11f, Color.parseColor("#9FB0CC"), false), lp(2))
-
-        val load = UiButton(this, "Kodla ilerleme yükle", FrameStyle.SLATE_CARD)
+        col.addView(copy, lp(8))
+        col.addView(label("Kod, tam şu anki ilerlemenle üretilir.", 11f, Color.parseColor("#9FB0CC"), false), lp(3))
+        val pair = LinearLayout(this)
+        pair.orientation = LinearLayout.HORIZONTAL
+        val load = UiButton(this, "Kodla yükle", FrameStyle.SLATE_CARD)
+        load.textSize = 14f
         load.setOnClickListener {
             saveNow()
             showCode(true)
         }
-        col.addView(load, lp(8))
-
-        val info = UiButton(this, "Kayıt kodu nedir?", FrameStyle.SLATE_CARD)
+        val info = UiButton(this, "Kod nedir?", FrameStyle.SLATE_CARD)
+        info.textSize = 14f
         info.setOnClickListener { showCodeInfo(false) }
-        col.addView(info, lp(8))
+        val l1 = LinearLayout.LayoutParams(0, WRAP, 1f)
+        l1.rightMargin = dp(4)
+        val l2 = LinearLayout.LayoutParams(0, WRAP, 1f)
+        l2.leftMargin = dp(4)
+        pair.addView(load, l1)
+        pair.addView(info, l2)
+        col.addView(pair, lp(8))
 
-        val snd = UiButton(this, "", FrameStyle.SLATE_CARD)
+        // Ayarlar
+        col.addView(section("Ayarlar"), lp(16))
+        val snd = ToggleRow(this, "Ses efektleri", "Dokunma ve para sesleri", Icons.SOUND)
         snd.setOnClickListener {
             soundOn = !soundOn
             refresh()
@@ -1516,7 +1573,7 @@ class MainActivity : Activity() {
         col.addView(snd, lp(8))
         soundBtn = snd
 
-        val mus = UiButton(this, "", FrameStyle.SLATE_CARD)
+        val mus = ToggleRow(this, "Müzik", "Arka plan müziği", Icons.NOTE)
         mus.setOnClickListener {
             musicOn = !musicOn
             refresh()
@@ -1524,7 +1581,7 @@ class MainActivity : Activity() {
         col.addView(mus, lp(8))
         musicBtn = mus
 
-        val nt = UiButton(this, "", FrameStyle.SLATE_CARD)
+        val nt = ToggleRow(this, "Bildirimler", "Uzun süre uzak kalırsan hatırlatır", Icons.BELL)
         nt.setOnClickListener {
             notifOn = !notifOn
             if (notifOn) requestNotifPermission()
@@ -1533,9 +1590,14 @@ class MainActivity : Activity() {
         col.addView(nt, lp(8))
         notifBtn = nt
 
+        // Oyun
+        col.addView(section("Oyun"), lp(16))
         val upd = UiButton(this, "Güncellemeleri kontrol et", FrameStyle.SLATE_CARD)
         upd.setOnClickListener { checkUpdate(true) }
         col.addView(upd, lp(8))
+        val ver = label("King of Kings  ·  Sürüm " + versionName() + "  ·  Zyven Studios", 11f, Color.parseColor("#9FB0CC"), false)
+        ver.gravity = Gravity.CENTER
+        col.addView(ver, lp(10))
         return pageScroll(col)
     }
 
@@ -1764,9 +1826,8 @@ class MainActivity : Activity() {
     private fun refreshMenu() {
         val sb = soundBtn ?: return
         val nb = notifBtn ?: return
-        setT(sb, if (soundOn) "Ses efektleri: Açık" else "Ses efektleri: Kapalı")
-        val mb = musicBtn
-        if (mb != null) setT(mb, if (musicOn) "Müzik: Açık" else "Müzik: Kapalı")
-        setT(nb, if (notifOn) "Bildirimler: Açık" else "Bildirimler: Kapalı")
+        sb.set(soundOn)
+        musicBtn?.set(musicOn)
+        nb.set(notifOn)
     }
 }
