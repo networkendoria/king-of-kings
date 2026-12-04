@@ -20,6 +20,7 @@ object Quests {
     const val K_GEN = 10
     const val K_RANK = 5
     const val K_CROWNS = 6
+    const val K_BUYS = 7
     const val K_ANYGEN = 30
     const val K_LAST = 31
     const val K_DTAPS = 20
@@ -69,6 +70,7 @@ object Quests {
             q.kind == K_TAPLV -> s.tapLevel.toDouble()
             q.kind == K_RANK -> s.rank.toDouble()
             q.kind == K_CROWNS -> s.crowns.toDouble()
+            q.kind == K_BUYS -> s.buys.toDouble()
             q.kind == K_INCOME -> g.incomePerSec()
             q.kind >= K_GEN && q.kind < K_DTAPS -> s.gens[(q.kind - K_GEN).coerceIn(0, GEN_MAX - 1)].toDouble()
             q.kind == K_DTAPS -> s.dTaps.toDouble()
@@ -104,5 +106,43 @@ object Quests {
         for (q in perm) if (!isClaimed(g, q, false) && isDone(g, q)) return true
         for (q in daily) if (!isClaimed(g, q, true) && isDone(g, q)) return true
         return false
+    }
+}
+
+/** Zor, uzun vadeli başarımlar. Ödülü rozet ve XP'dir (para yok). Şartı sağlanınca kendiliğinden kazanılır. */
+object Achievements {
+    const val XP = 40
+
+    val list: List<QuestDef> = listOf(
+        QuestDef(0, "On Bin Dokunuş", "Toplam 10.000 kez dokun", Quests.K_TAPS, 10_000.0, 0.0, 0.0),
+        QuestDef(1, "Yüz Bin Dokunuş", "Toplam 100.000 kez dokun", Quests.K_TAPS, 100_000.0, 0.0, 0.0),
+        QuestDef(2, "Alışveriş Tutkunu", "Toplam 1.000 iş birimi satın al", Quests.K_BUYS, 1_000.0, 0.0, 0.0),
+        QuestDef(3, "Büyük İmparatorluk", "Toplam 10.000 iş birimi satın al", Quests.K_BUYS, 10_000.0, 0.0, 0.0),
+        QuestDef(4, "Süpürge Efendisi", "Dokunma yükseltmeni 20. seviyeye çıkar", Quests.K_TAPLV, 20.0, 0.0, 0.0),
+        QuestDef(5, "Dokunmanın Sınırı", "Dokunma yükseltmeni 40. seviyeye çıkar", Quests.K_TAPLV, 40.0, 0.0, 0.0),
+        QuestDef(6, "Uzmanın Uzmanı", "Aynı işten 100 adet sahip ol", Quests.K_ANYGEN, 100.0, 0.0, 0.0),
+        QuestDef(7, "Usta Kadro", "Aynı işten 400 adet sahip ol", Quests.K_ANYGEN, 400.0, 0.0, 0.0),
+        QuestDef(8, "Milyarder", "Toplam ₺1 milyar kazan", Quests.K_EARN, 1e9, 0.0, 0.0),
+        QuestDef(9, "Trilyoner", "Toplam ₺1 trilyon kazan", Quests.K_EARN, 1e12, 0.0, 0.0),
+        QuestDef(10, "Para Makinesi", "Saniyede ₺100.000 gelire ulaş", Quests.K_INCOME, 1e5, 0.0, 0.0),
+        QuestDef(11, "Altın Çağ", "Saniyede ₺10 milyon gelire ulaş", Quests.K_INCOME, 1e7, 0.0, 0.0),
+        QuestDef(12, "Taç Koleksiyoncusu", "5 Taç topla", Quests.K_CROWNS, 5.0, 0.0, 0.0),
+        QuestDef(13, "Taçların Efendisi", "25 Taç topla", Quests.K_CROWNS, 25.0, 0.0, 0.0)
+    )
+
+    fun has(g: Game, a: QuestDef): Boolean = (g.save.ach shr a.id) and 1L == 1L
+
+    /** Şartı sağlanan yeni başarımları kaydeder ve listesini döndürür. */
+    fun check(g: Game): List<QuestDef> {
+        var out: ArrayList<QuestDef>? = null
+        for (a in list) {
+            if (has(g, a)) continue
+            if (Quests.progress(g, a) >= a.target) {
+                g.save.ach = g.save.ach or (1L shl a.id)
+                if (out == null) out = ArrayList()
+                out.add(a)
+            }
+        }
+        return out ?: emptyList()
     }
 }

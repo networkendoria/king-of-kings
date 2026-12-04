@@ -85,6 +85,8 @@ class MainActivity : Activity() {
     private var modeBtn: UiButton? = null
     private var profileBox: ProfileBox? = null
     private var lastLevel = -1
+    private var achCol: LinearLayout? = null
+    private var achSig = ""
     private var tapTitle: TextView? = null
     private var tapSub: TextView? = null
     private var tapBtn: UiButton? = null
@@ -111,10 +113,10 @@ class MainActivity : Activity() {
     private val rectTmp = RectF()
     private val visRect = Rect()
 
-    private val tabStyles = arrayOf(FrameStyle.WINE, FrameStyle.BRONZE, FrameStyle.PARCH, FrameStyle.SLATE)
-    private val tabNames = arrayOf("Yükseltme", "Geliştirme", "Hedefler")
+    private val tabStyles = arrayOf(FrameStyle.WINE, FrameStyle.BRONZE, FrameStyle.PARCH, FrameStyle.BRONZE_CARD, FrameStyle.SLATE)
+    private val tabNames = arrayOf("Yükseltme", "Geliştirme", "Hedefler", "Başarımlar")
     private val buyModes = intArrayOf(1, 5, 20, 25, Game.MODE_MAX)
-    private val tabIcons = intArrayOf(Icons.COINS, Icons.UP, Icons.SCROLL)
+    private val tabIcons = intArrayOf(Icons.COINS, Icons.UP, Icons.SCROLL, Icons.MEDAL)
 
     private val autosave = object : Runnable {
         override fun run() {
@@ -1158,6 +1160,7 @@ class MainActivity : Activity() {
         modeBtns.clear()
         modeBtn = null
         lastLevel = -1
+        achSig = ""
         claimBtns = ArrayList()
         questSig = ""
 
@@ -1211,12 +1214,13 @@ class MainActivity : Activity() {
         pages.add(buildJobsPage(g))
         pages.add(buildPowerPage(g))
         pages.add(buildQuestPage())
+        pages.add(buildAchPage())
         pages.add(buildMenuPage(g))
 
         val bar = LinearLayout(this)
         bar.orientation = LinearLayout.HORIZONTAL
         bar.setPadding(dp(4), dp(4), dp(4), dp(6))
-        for (i in 0 until 3) {
+        for (i in 0 until 4) {
             val tv = TabView(this, tabIcons[i], tabNames[i])
             val idx = i
             tv.setOnClickListener { onTabClick(idx) }
@@ -1249,7 +1253,7 @@ class MainActivity : Activity() {
             overlay.toast("Menü henüz kilitli")
             return
         }
-        if (tab == 3) showTab(0) else showTab(3)
+        if (tab == 4) showTab(0) else showTab(4)
     }
 
     private fun onTabClick(i: Int) {
@@ -1269,7 +1273,7 @@ class MainActivity : Activity() {
         holder.setPadding(dp(10), dp(10), dp(10), dp(14))
         holder.addView(pages[i], FrameLayout.LayoutParams(MATCH, MATCH))
         for (k in tabViews.indices) tabViews[k].selectedTab = (k == i)
-        profileBox?.open = (i == 3)
+        profileBox?.open = (i == 4)
         refresh()
     }
 
@@ -1462,6 +1466,73 @@ class MainActivity : Activity() {
         val col = vcol()
         questCol = col
         return pageScroll(col)
+    }
+
+    private fun buildAchPage(): View {
+        val col = vcol()
+        achCol = col
+        return pageScroll(col)
+    }
+
+    private fun rebuildAch(g: Game) {
+        val col = achCol ?: return
+        col.removeAllViews()
+        var n = 0
+        for (a in Achievements.list) if (Achievements.has(g, a)) n++
+        col.addView(
+            label("Başarımlar  " + n + "/" + Achievements.list.size, 15f, FrameStyle.BRONZE_CARD.text, true),
+            LinearLayout.LayoutParams(WRAP, WRAP)
+        )
+        col.addView(
+            label("Zor hedefler. Kazanınca rozet ve +" + Achievements.XP + " XP verir.", 11f, Color.parseColor("#E9BB78"), false),
+            lp(1)
+        )
+        // kazanılmayanlar önce (yakın olan başta), kazanılanlar sonda
+        val open = ArrayList<QuestDef>()
+        val done = ArrayList<QuestDef>()
+        for (a in Achievements.list) if (Achievements.has(g, a)) done.add(a) else open.add(a)
+        open.sortByDescending { Quests.fraction(g, it) }
+        for (a in open) col.addView(achCard(g, a, false), questLp())
+        for (a in done) col.addView(achCard(g, a, true), questLp())
+    }
+
+    private fun achCard(g: Game, a: QuestDef, earned: Boolean): View {
+        val card = cardBox(FrameStyle.PARCH_CARD)
+        card.addView(MedalView(this, earned), LinearLayout.LayoutParams(dp(46), dp(46)))
+        val mid = vcol()
+        mid.addView(label(a.title, 14f, Pal.INK, true), LinearLayout.LayoutParams(WRAP, WRAP))
+        mid.addView(label(a.desc, 12f, Color.parseColor("#6A4B28"), false), lp(1))
+        if (earned) {
+            mid.addView(label("Kazanıldı  ·  +" + Achievements.XP + " XP", 12f, Color.parseColor("#25823F"), true), lp(4))
+        } else {
+            val pb = BarView(this)
+            pb.progress = Quests.fraction(g, a)
+            mid.addView(pb, LinearLayout.LayoutParams(MATCH, dp(7)).also { it.topMargin = dp(6) })
+        }
+        val mlp = LinearLayout.LayoutParams(0, WRAP, 1f)
+        mlp.setMargins(dp(10), 0, 0, 0)
+        card.addView(mid, mlp)
+        return card
+    }
+
+    private fun refreshAch(g: Game, step: Int) {
+        if (step >= 5) {
+            for (a in Achievements.check(g)) {
+                Sfx.play(Sfx.QUEST, 0.6f, 1.2f)
+                overlay.toast("Başarım kazandın: " + a.title + "  (+" + Achievements.XP + " XP)")
+                saveNow()
+            }
+        }
+        val sb = StringBuilder()
+        sb.append(g.save.ach).append('|')
+        for (a in Achievements.list) {
+            if (!Achievements.has(g, a)) sb.append((Quests.fraction(g, a) * 20f).toInt()).append(',')
+        }
+        val sig = sb.toString()
+        if (sig != achSig) {
+            achSig = sig
+            rebuildAch(g)
+        }
     }
 
     private fun rebuildQuests(g: Game) {
@@ -1810,6 +1881,7 @@ class MainActivity : Activity() {
         refreshJobs(g, step)
         refreshPower(g, step)
         refreshQuests(g, step)
+        refreshAch(g, step)
         refreshMenu()
         val pbx = profileBox
         if (pbx != null) {

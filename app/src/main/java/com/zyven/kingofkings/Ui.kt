@@ -230,6 +230,7 @@ object Icons {
     const val NOTE = 6
     const val BELL = 7
     const val WARN = 8
+    const val MEDAL = 9
 
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
@@ -302,6 +303,23 @@ object Icons {
                 c.drawRoundRect(r, s * 0.08f, s * 0.08f, p)
                 p.color = ink
                 c.drawCircle(cx, cy + s * 0.16f, s * 0.06f, p)
+            }
+            MEDAL -> {
+                p.style = Paint.Style.FILL
+                p.color = color
+                c.drawCircle(cx, cy - s * 0.08f, s * 0.3f, p)
+                path.reset()
+                path.moveTo(cx - s * 0.2f, cy + s * 0.12f)
+                path.lineTo(cx - s * 0.3f, cy + s * 0.46f)
+                path.lineTo(cx - s * 0.06f, cy + s * 0.34f)
+                path.close()
+                path.moveTo(cx + s * 0.2f, cy + s * 0.12f)
+                path.lineTo(cx + s * 0.3f, cy + s * 0.46f)
+                path.lineTo(cx + s * 0.06f, cy + s * 0.34f)
+                path.close()
+                c.drawPath(path, p)
+                p.color = ink
+                c.drawCircle(cx, cy - s * 0.08f, s * 0.12f, p)
             }
             WARN -> {
                 p.style = Paint.Style.FILL
@@ -899,5 +917,32 @@ class ProfileBox(ctx: Context) : View(ctx) {
         p.textAlign = Paint.Align.CENTER
         p.textSize = context.dpf(if (level >= 100) 9f else 12f)
         c.drawText(level.toString(), bx, by + context.dpf(4.2f), p)
+    }
+}
+
+/** Başarım rozeti: kazanıldıysa altın madalya, kazanılmadıysa gri ve kilitli. */
+class MedalView(ctx: Context, private val earned: Boolean) : View(ctx) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    override fun onMeasure(w: Int, h: Int) {
+        setMeasuredDimension(context.dpi(46), context.dpi(46))
+    }
+
+    override fun onDraw(c: Canvas) {
+        val s = width.toFloat()
+        val cx = s / 2f
+        val cy = s / 2f
+        p.style = Paint.Style.FILL
+        p.color = if (earned) Color.parseColor("#6B3F0A") else Color.parseColor("#4A3F44")
+        c.drawCircle(cx, cy, s * 0.46f, p)
+        p.shader = LinearGradient(0f, 0f, 0f, s, if (earned) Color.parseColor("#FFE08A") else Color.parseColor("#8F8187"),
+            if (earned) Color.parseColor("#D79A22") else Color.parseColor("#5E4C52"), Shader.TileMode.CLAMP)
+        c.drawCircle(cx, cy, s * 0.40f, p)
+        p.shader = null
+        if (earned) {
+            Icons.draw(c, Icons.MEDAL, cx, cy, s * 0.62f, Color.parseColor("#FFF3C2"), Color.parseColor("#6B3F0A"))
+        } else {
+            Icons.draw(c, Icons.LOCK, cx, cy, s * 0.6f, Color.parseColor("#C9BBC0"), Color.parseColor("#4A3F44"))
+        }
     }
 }

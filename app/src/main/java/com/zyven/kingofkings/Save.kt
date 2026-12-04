@@ -33,6 +33,7 @@ class SaveData(var playerId: String, var name: String, var createdAt: Long) {
     var tElapsed = 0L      // kayıt anındaki açılıştan beri geçen süre (saat koruması)
     var tBoot = 0          // kayıt anındaki telefon açılış sayısı
     var tBootId = 0        // kayıt anındaki açılış kimliğinin özeti (varsa)
+    var ach = 0L           // kazanılan başarımlar (bit maskesi)
     var tUnver = 0.0       // internetle doğrulanmadan verilen çevrimdışı süre (sn)
 
     // v2 alanları
@@ -65,6 +66,7 @@ class SaveData(var playerId: String, var name: String, var createdAt: Long) {
         o.put("tbt", tBoot)
         o.put("tbi", tBootId)
         o.put("tun", tUnver)
+        o.put("ach", ach)
         o.put("tut", tut)
         o.put("buys", buys)
         o.put("qdone", qDone)
@@ -110,6 +112,7 @@ class SaveData(var playerId: String, var name: String, var createdAt: Long) {
             d.tBoot = o.optInt("tbt", 0)
             d.tBootId = o.optInt("tbi", 0)
             d.tUnver = fin(o.optDouble("tun", 0.0))
+            d.ach = o.optLong("ach", 0L).coerceAtLeast(0L)
             d.tut = o.optInt("tut", 5).coerceIn(0, 5)
             d.buys = o.optLong("buys", 0L).coerceAtLeast(0L)
             d.qDone = o.optLong("qdone", 0L).coerceAtLeast(0L)
