@@ -1122,6 +1122,7 @@ class MainActivity : Activity() {
             Sfx.play(Sfx.TAP, 0.45f, 0.92f + (System.nanoTime() % 17L) / 100f)
         }
         gv = view
+        view.onTouch = { tm, x, y -> botCheck(tm, x, y) }
         view.onBonus = { _ ->
             Sfx.play(Sfx.COIN, 0.6f, 1.1f)
             saveNow()
@@ -1599,6 +1600,44 @@ class MainActivity : Activity() {
         ver.gravity = Gravity.CENTER
         col.addView(ver, lp(10))
         return pageScroll(col)
+    }
+
+    // ---------- otomatik tıklama uyarısı ----------
+
+    private var tapGuard: TapGuard? = null
+    private var botStage = 0          // 0 uyarı yok, 1 ilk uyarı gösterildi, 2 ikinci uyarı gösterildi
+    private var botWarnAt = 0L
+    private var botLastHit = 0L
+
+    private fun botCheck(tm: Long, x: Float, y: Float) {
+        val tg = tapGuard ?: TapGuard(this).also { tapGuard = it }
+        val now = android.os.SystemClock.uptimeMillis()
+        if (botStage != 0 && now - botLastHit > 120_000L) {
+            botStage = 0 // 2 dakika temiz geçtiyse sıfırla
+        }
+        if (!tg.record(tm, x, y)) return
+        botLastHit = now
+        if (botStage == 0) {
+            botStage = 1
+            botWarnAt = now
+            tg.reset()
+            overlay.warn(
+                "Otomatik tıklama algılandı",
+                "Dokunuşların insan elinden gelmiyor gibi görünüyor. Oyunu otomatik tıklayıcı olmadan oyna.\n\nYanlış algılandıysa bu pencereyi kapatıp devam edebilirsin.",
+                { t, px, py -> botCheck(t, px, py) },
+                null
+            )
+        } else if (botStage == 1 && now - botWarnAt > 4000L) {
+            botStage = 2
+            tg.reset()
+            overlay.closeTop()
+            overlay.warn(
+                "Hile yapmayınız",
+                "Otomatik tıklamaya devam ediyorsun. Otomatik tıklayıcı kullanmak hile sayılır ve oyunu herkes için adaletsiz yapar.\n\nLütfen otomatik tıklayıcıyı kapat ve oyunu elinle oyna.",
+                { t, px, py -> botCheck(t, px, py) },
+                null
+            )
+        }
     }
 
     // ---------- yenileme ----------

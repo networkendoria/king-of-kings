@@ -32,6 +32,7 @@ class GameView(context: Context, private val game: Game) : View(context) {
     var pointHero = false
     /** Her dokunuşta çağrılır (ses vb. için). */
     var onTap: ((Double) -> Unit)? = null
+    var onTouch: ((Long, Float, Float) -> Unit)? = null
     /** Etkinlik duraklatılınca oyun ilerlemesi durur. */
     var running = true
 
@@ -171,6 +172,7 @@ class GameView(context: Context, private val game: Game) : View(context) {
         val a = e.actionMasked
         if (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_POINTER_DOWN) {
             val idx = e.actionIndex
+            onTouch?.invoke(e.eventTime, e.getX(idx), e.getY(idx))
             tapAt(e.getX(idx), e.getY(idx))
         }
         return true

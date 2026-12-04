@@ -6,6 +6,7 @@ Android çerçevesiyle (AndroidX/Compose yok) Kotlin ile yazıldı; ekranlar kod
 ## Şu an oyunda olanlar (v0.5.2)
 
 - **Saat koruması (v0.5.4):** Telefonun saatini değiştirerek hile yapılamaz. Çevrimdışı kazanç, açılıştan beri geçen süre sayacıyla hesaplanır; telefon yeniden başlatılırsa iki ayrı siteden alınan gerçek saatle doğrulanır (fark 5 dk üzeriyse o seferlik kazanç verilmez). İnternet yoksa en fazla 30 dk, doğrulanmamış toplam en fazla 1 saat verilir. Günlük görevler ve karton bekleme süresi de güvenilir saati kullanır.
+- **Otomatik tıklayıcı uyarısı (v0.5.5):** İnsan elinin yapamayacağı dokunuş örüntüleri (aynı noktaya robot gibi eşit aralıklı, saniyede 14+ dokunuş, ya da dokunuş gönderen erişilebilirlik hizmeti açıkken çok düzenli hızlı dokunuş) algılanırsa kırmızı uyarı çıkar; birkaç saniye devam ederse ikinci uyarı çıkar. Normal oyuncu etkilenmez.
 
 - **Rütbeler:** Kapıcı (Apartman), Çöpçü (Sokak), Pazar Esnafı (Pazar Yeri), Köy Muhtarı (Köy Meydanı). Gerçek terfi var: işler ve dokunma yükseltmesi sıfırlanır, kalıcı +%25 kazanç bonusu kazanılır.
 - **Taç (prestij):** Son rütbede hedefe ulaşınca Taç giyilir. Rütbe Kapıcı'ya döner; her Taç kalıcı +%50 kazanç verir. Bir turda ne kadar çok kazanırsan o kadar çok Taç alırsın.

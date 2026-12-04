@@ -59,6 +59,8 @@ class FrameStyle(
         val PARCH = FrameStyle(c("#F2E0B9"), c("#D8BC87"), c("#FFF8E2"), c("#6B4A22"), c("#8B5E2B"), c("#3A2410"))
         val PARCH_CARD = FrameStyle(c("#FFF5DA"), c("#EBD7A6"), c("#FFFFFF"), c("#8B6A38"), c("#B08A4A"), c("#3A2410"))
         val SLATE = FrameStyle(c("#33415A"), c("#1B2436"), c("#8197BA"), c("#0A0E16"), c("#B3C5E0"), c("#EAF0FA"))
+        val ALERT = FrameStyle(c("#4A1414"), c("#2B0A0A"), c("#E0693A"), c("#0E0303"), c("#F6B08A"), c("#FFEDE4"))
+        val ALERT_PLATE = FrameStyle(c("#E24B3B"), c("#A31F1A"), c("#FFC2B2"), c("#4A0B08"), c("#FFC2B2"), c("#FFFFFF"))
         val SLATE_CARD = FrameStyle(c("#3C4B67"), c("#222C42"), c("#8EA3C6"), c("#0B101A"), c("#B3C5E0"), c("#EAF0FA"))
     }
 }
@@ -227,6 +229,7 @@ object Icons {
     const val SOUND = 5
     const val NOTE = 6
     const val BELL = 7
+    const val WARN = 8
 
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
@@ -299,6 +302,20 @@ object Icons {
                 c.drawRoundRect(r, s * 0.08f, s * 0.08f, p)
                 p.color = ink
                 c.drawCircle(cx, cy + s * 0.16f, s * 0.06f, p)
+            }
+            WARN -> {
+                p.style = Paint.Style.FILL
+                p.color = color
+                path.reset()
+                path.moveTo(cx, cy - s * 0.4f)
+                path.lineTo(cx + s * 0.44f, cy + s * 0.34f)
+                path.lineTo(cx - s * 0.44f, cy + s * 0.34f)
+                path.close()
+                c.drawPath(path, p)
+                p.color = ink
+                r.set(cx - s * 0.04f, cy - s * 0.14f, cx + s * 0.04f, cy + s * 0.12f)
+                c.drawRoundRect(r, s * 0.03f, s * 0.03f, p)
+                c.drawCircle(cx, cy + s * 0.22f, s * 0.045f, p)
             }
             SOUND -> {
                 p.style = Paint.Style.FILL
@@ -574,6 +591,79 @@ class Overlay(private val ctx: Context, private val host: FrameLayout) {
         dim.animate().alpha(1f).setDuration(160).start()
         card.animate().scaleX(1f).scaleY(1f).setDuration(160).start()
         Sfx.play(Sfx.UNLOCK, 0.35f, 1.2f)
+    }
+
+    /** Ciddi uyarı penceresi: kırmızı 3 boyutlu çerçeve, sağ üstte çarpı. onDimTouch: pencerenin arkasındaki dokunuşlar. */
+    fun warn(title: String, body: String, onDimTouch: ((Long, Float, Float) -> Unit)?, onClose: (() -> Unit)?) {
+        val dim = FrameLayout(ctx)
+        dim.setBackgroundColor(Color.argb(200, 20, 0, 0))
+        dim.isClickable = true
+        if (onDimTouch != null) {
+            dim.setOnTouchListener { _, e ->
+                if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) onDimTouch(e.eventTime, e.x, e.y)
+                true
+            }
+        }
+        val card = LinearLayout(ctx)
+        card.orientation = LinearLayout.VERTICAL
+        card.background = BevelDrawable(ctx, FrameStyle.ALERT, 18f, true, 5f)
+        card.setPadding(ctx.dpi(18), ctx.dpi(18), ctx.dpi(18), ctx.dpi(23))
+
+        val head = LinearLayout(ctx)
+        head.orientation = LinearLayout.HORIZONTAL
+        head.gravity = Gravity.CENTER_VERTICAL
+        head.background = BevelDrawable(ctx, FrameStyle.ALERT_PLATE, 10f, false, 3f)
+        head.setPadding(ctx.dpi(10), ctx.dpi(8), ctx.dpi(8), ctx.dpi(11))
+        val ic = object : View(ctx) {
+            override fun onMeasure(a: Int, b: Int) {
+                setMeasuredDimension(ctx.dpi(30), ctx.dpi(30))
+            }
+
+            override fun onDraw(c: Canvas) {
+                val s = width.toFloat()
+                Icons.draw(c, Icons.WARN, s / 2f, s / 2f, s, Color.parseColor("#FFE9A8"), Color.parseColor("#5A1410"))
+            }
+        }
+        head.addView(ic, LinearLayout.LayoutParams(ctx.dpi(30), ctx.dpi(30)))
+        val t = TextView(ctx)
+        t.text = title
+        t.typeface = Typeface.DEFAULT_BOLD
+        t.textSize = 17f
+        t.setTextColor(FrameStyle.ALERT_PLATE.text)
+        val tl = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        tl.leftMargin = ctx.dpi(8)
+        head.addView(t, tl)
+        val x = UiButton(ctx, "✕", FrameStyle.ALERT)
+        x.textSize = 16f
+        x.setPadding(ctx.dpi(12), ctx.dpi(4), ctx.dpi(12), ctx.dpi(8))
+        x.setOnClickListener {
+            if (modals.remove(dim)) host.removeView(dim)
+            onClose?.invoke()
+        }
+        head.addView(x, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        card.addView(head, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        val b = TextView(ctx)
+        b.text = body
+        b.textSize = 15f
+        b.setTextColor(FrameStyle.ALERT.text)
+        b.setLineSpacing(0f, 1.15f)
+        val bl = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        bl.topMargin = ctx.dpi(14)
+        card.addView(b, bl)
+
+        val wd = (ctx.resources.displayMetrics.widthPixels * 0.88f).toInt()
+        val clp = FrameLayout.LayoutParams(wd, ViewGroup.LayoutParams.WRAP_CONTENT)
+        clp.gravity = Gravity.CENTER
+        dim.addView(card, clp)
+        host.addView(dim, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        modals.add(dim)
+        dim.alpha = 0f
+        card.scaleX = 0.92f
+        card.scaleY = 0.92f
+        dim.animate().alpha(1f).setDuration(160).start()
+        card.animate().scaleX(1f).scaleY(1f).setDuration(160).start()
+        Sfx.play(Sfx.UNLOCK, 0.4f, 0.8f)
     }
 }
 
