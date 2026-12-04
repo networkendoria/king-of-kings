@@ -750,3 +750,71 @@ class ToggleRow(ctx: Context, title: String, desc: String, icon: Int) : LinearLa
         return super.performClick()
     }
 }
+
+/** Sağ üstteki profil kutusu: çöp adam çizimi; dokununca Menü açılır. */
+class ProfileBox(ctx: Context) : View(ctx) {
+    /** 0 ya da 1: iki varsayılan çöp adam profilinden hangisi. */
+    var profile = 0
+        set(v) {
+            field = v
+            invalidate()
+        }
+    var open = false
+        set(v) {
+            field = v
+            invalidate()
+        }
+
+    private val bg = BevelDrawable(ctx, FrameStyle.SLATE_CARD, 12f, false, 3f)
+    private val bgOpen = BevelDrawable(ctx, FrameStyle.GOLD, 12f, false, 3f)
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val pressedState = intArrayOf(android.R.attr.state_pressed)
+    private val normalState = intArrayOf()
+
+    init {
+        isClickable = true
+    }
+
+    override fun performClick(): Boolean {
+        Sfx.play(Sfx.CLICK, 0.5f, 1f)
+        return super.performClick()
+    }
+
+    override fun onDraw(c: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val b = if (open) bgOpen else bg
+        b.setBounds(0, 0, width, height)
+        b.setState(if (isPressed) pressedState else normalState)
+        b.draw(c)
+
+        val ink = if (open) Color.parseColor("#2A1604") else Color.parseColor("#EAF0FA")
+        p.style = Paint.Style.STROKE
+        p.strokeCap = Paint.Cap.ROUND
+        p.strokeJoin = Paint.Join.ROUND
+        p.strokeWidth = w * 0.06f
+        p.color = ink
+        val cx = w / 2f
+        val s = h * 0.78f
+        val top = h * 0.08f
+        val hr = s * 0.15f
+        val hy = top + hr + s * 0.02f
+        c.drawCircle(cx, hy, hr, p)
+        val neck = hy + hr
+        val hip = neck + s * 0.30f
+        c.drawLine(cx, neck, cx, hip, p)
+        c.drawLine(cx - s * 0.20f, neck + s * 0.12f, cx + s * 0.20f, neck + s * 0.12f, p)
+        c.drawLine(cx, hip, cx - s * 0.14f, hip + s * 0.24f, p)
+        c.drawLine(cx, hip, cx + s * 0.14f, hip + s * 0.24f, p)
+        if (profile == 1) {
+            // ikinci profil: şapkalı
+            c.drawLine(cx - hr * 1.2f, hy - hr * 0.7f, cx + hr * 1.2f, hy - hr * 0.7f, p)
+            c.drawLine(cx - hr * 0.7f, hy - hr * 0.7f, cx - hr * 0.7f, hy - hr * 1.5f, p)
+            c.drawLine(cx + hr * 0.7f, hy - hr * 0.7f, cx + hr * 0.7f, hy - hr * 1.5f, p)
+            c.drawLine(cx - hr * 0.7f, hy - hr * 1.5f, cx + hr * 0.7f, hy - hr * 1.5f, p)
+        }
+        // küçük gülümseme
+        p.strokeWidth = w * 0.035f
+        c.drawArc(cx - hr * 0.5f, hy - hr * 0.1f, cx + hr * 0.5f, hy + hr * 0.55f, 20f, 140f, false, p)
+    }
+}

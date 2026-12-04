@@ -308,7 +308,12 @@ class GameView(context: Context, private val game: Game) : View(context) {
 
         text.color = gold
         text.textSize = sp(20f)
-        c.drawText(game.rank.name.uppercase() + "  ·  " + game.rank.place, cx, dp(30f), text)
+        val rankLine = game.rank.name.uppercase() + "  ·  " + game.rank.place
+        // sağ üstteki profil kutusuna çarpmasın: sığmıyorsa küçült
+        val room = w - 2f * dp(72f)
+        val tw = text.measureText(rankLine)
+        if (tw > room) text.textSize = maxOf(sp(12f), sp(20f) * room / tw)
+        c.drawText(rankLine, cx, dp(30f), text)
 
         text.color = Color.WHITE
         text.textSize = sp(38f)
@@ -336,8 +341,8 @@ class GameView(context: Context, private val game: Game) : View(context) {
         text.textSize = sp(if (tut) 12f else 11f)
         text.typeface = Typeface.DEFAULT_BOLD
         val lab = if (tut) barText
-        else if (game.canCrown()) "Taç hazır: Güçlen sekmesine dokun!"
-        else if (game.canPromote()) "Terfi hazır: Güçlen sekmesine dokun!"
+        else if (game.canCrown()) "Taç hazır: Geliştirme sekmesine dokun!"
+        else if (game.canPromote()) "Terfi hazır: Geliştirme sekmesine dokun!"
         else if (!game.hasNextRank()) "Taç: %" + (p * 100f).toInt()
         else "Terfi: " + game.rank.nextName + "  %" + (p * 100f).toInt()
         c.drawText(lab, cx, by + bh + dp(16f), text)

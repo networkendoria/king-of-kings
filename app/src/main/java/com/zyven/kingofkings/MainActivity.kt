@@ -82,6 +82,8 @@ class MainActivity : Activity() {
     private val jobRows = ArrayList<JobRow>()
     private val modeBtns = ArrayList<UiButton>()
     private var modeRow: LinearLayout? = null
+    private var modeBtn: UiButton? = null
+    private var profileBox: ProfileBox? = null
     private var tapTitle: TextView? = null
     private var tapSub: TextView? = null
     private var tapBtn: UiButton? = null
@@ -109,8 +111,9 @@ class MainActivity : Activity() {
     private val visRect = Rect()
 
     private val tabStyles = arrayOf(FrameStyle.WINE, FrameStyle.BRONZE, FrameStyle.PARCH, FrameStyle.SLATE)
-    private val tabNames = arrayOf("İşler", "Güçlen", "Görevler", "Menü")
-    private val tabIcons = intArrayOf(Icons.COINS, Icons.UP, Icons.SCROLL, Icons.MENU)
+    private val tabNames = arrayOf("Yükseltme", "Geliştirme", "Hedefler")
+    private val buyModes = intArrayOf(1, 5, 20, 25, Game.MODE_MAX)
+    private val tabIcons = intArrayOf(Icons.COINS, Icons.UP, Icons.SCROLL)
 
     private val autosave = object : Runnable {
         override fun run() {
@@ -774,7 +777,7 @@ class MainActivity : Activity() {
             Sfx.play(Sfx.UNLOCK, 0.7f, 1f)
             setScreen(saved)
             back = null
-            overlay.toast("Karton Levha açıldı: Güçlen sekmesinde")
+            overlay.toast("Karton Levha açıldı: Geliştirme sekmesinde")
         }
         fun at(ms: Long, text: String, sfx: Int = -1) {
             val r = Runnable {
@@ -1127,7 +1130,7 @@ class MainActivity : Activity() {
             3 -> if (tab != 1) {
                 if (rectOf(tabViews[1], rectTmp)) {
                     ok = true
-                    msg = "Yeni bölüm açıldı: Güçlen.\nBuraya dokun."
+                    msg = "Yeni bölüm açıldı: Geliştirme.\nBuraya dokun."
                 }
             } else if (rectOf(tapBtn, rectTmp)) {
                 ok = true
@@ -1136,7 +1139,7 @@ class MainActivity : Activity() {
             4 -> if (tab != 2) {
                 if (rectOf(tabViews[2], rectTmp)) {
                     ok = true
-                    msg = "Görevler açıldı!\nBuraya dokun."
+                    msg = "Hedefler açıldı!\nBuraya dokun."
                 }
             } else if (claimBtns.isNotEmpty() && rectOf(claimBtns[0], rectTmp)) {
                 ok = true
@@ -1152,6 +1155,7 @@ class MainActivity : Activity() {
         pages.clear()
         jobRows.clear()
         modeBtns.clear()
+        modeBtn = null
         claimBtns = ArrayList()
         questSig = ""
 
@@ -1169,7 +1173,18 @@ class MainActivity : Activity() {
             Sfx.play(Sfx.COIN, 0.6f, 1.1f)
             saveNow()
         }
-        col.addView(view, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        val topFrame = FrameLayout(this)
+        topFrame.addView(view, FrameLayout.LayoutParams(MATCH, MATCH))
+        val pb = ProfileBox(this)
+        pb.setOnClickListener { onProfileClick() }
+        val pbs = dp(56)
+        val pblp = FrameLayout.LayoutParams(pbs, pbs)
+        pblp.gravity = Gravity.TOP or Gravity.END
+        pblp.topMargin = dp(8)
+        pblp.rightMargin = dp(8)
+        topFrame.addView(pb, pblp)
+        profileBox = pb
+        col.addView(topFrame, LinearLayout.LayoutParams(MATCH, 0, 1f))
 
         val hint = TextView(this)
         hint.setTextColor(FrameStyle.GOLD.text)
@@ -1198,7 +1213,7 @@ class MainActivity : Activity() {
         val bar = LinearLayout(this)
         bar.orientation = LinearLayout.HORIZONTAL
         bar.setPadding(dp(4), dp(4), dp(4), dp(6))
-        for (i in 0 until 4) {
+        for (i in 0 until 3) {
             val tv = TabView(this, tabIcons[i], tabNames[i])
             val idx = i
             tv.setOnClickListener { onTabClick(idx) }
@@ -1225,6 +1240,15 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun onProfileClick() {
+        val g = game ?: return
+        if (g.save.tut < 5) {
+            overlay.toast("Menü henüz kilitli")
+            return
+        }
+        if (tab == 3) showTab(0) else showTab(3)
+    }
+
     private fun onTabClick(i: Int) {
         val g = game ?: return
         if (!tabUnlocked(i, g.save.tut)) {
@@ -1242,6 +1266,7 @@ class MainActivity : Activity() {
         holder.setPadding(dp(10), dp(10), dp(10), dp(14))
         holder.addView(pages[i], FrameLayout.LayoutParams(MATCH, MATCH))
         for (k in tabViews.indices) tabViews[k].selectedTab = (k == i)
+        profileBox?.open = (i == 3)
         refresh()
     }
 
@@ -1273,21 +1298,22 @@ class MainActivity : Activity() {
         val col = vcol()
         val mr = LinearLayout(this)
         mr.orientation = LinearLayout.HORIZONTAL
-        val modes = intArrayOf(1, 10, Game.MODE_MAX)
-        for (m in modes) {
-            val b = UiButton(this, if (m == Game.MODE_MAX) "Maks" else "×" + m, FrameStyle.SLATE)
-            b.textSize = 13f
-            b.setPadding(dp(8), dp(5), dp(8), dp(9))
-            val mm = m
-            b.setOnClickListener {
-                buyMode = mm
-                refresh()
-            }
-            modeBtns.add(b)
-            val blp = LinearLayout.LayoutParams(0, WRAP, 1f)
-            blp.setMargins(dp(3), 0, dp(3), dp(6))
-            mr.addView(b, blp)
+        mr.gravity = Gravity.CENTER_VERTICAL
+        val ttl = label("Yükseltmeler", 17f, FrameStyle.WINE.text, true)
+        mr.addView(ttl, LinearLayout.LayoutParams(0, WRAP, 1f))
+        val mb = UiButton(this, "×1", FrameStyle.GOLD)
+        mb.textSize = 15f
+        mb.minWidth = dp(76)
+        mb.setPadding(dp(10), dp(5), dp(10), dp(9))
+        mb.setOnClickListener {
+            val i = buyModes.indexOf(buyMode)
+            buyMode = buyModes[(i + 1) % buyModes.size]
+            refresh()
         }
+        modeBtn = mb
+        val blp = LinearLayout.LayoutParams(WRAP, WRAP)
+        blp.setMargins(dp(3), 0, dp(3), dp(6))
+        mr.addView(mb, blp)
         modeRow = mr
         col.addView(mr, LinearLayout.LayoutParams(MATCH, WRAP))
 
@@ -1688,8 +1714,8 @@ class MainActivity : Activity() {
         return when (step) {
             1 -> "İlk işini satın al: yeşil düğmeye dokun."
             2 -> "Çalışanın işe başladı! Süpürge yükseltmesi için para biriktir."
-            3 -> "Yeni sekme açıldı: Güçlen'e dokun, süpürgeni yükselt."
-            4 -> "Görevler açıldı! İlk görevin ödülünü al."
+            3 -> "Yeni sekme açıldı: Geliştirme'ye dokun, süpürgeni yükselt."
+            4 -> "Hedefler açıldı! İlk görevin ödülünü al."
             else -> ""
         }
     }
@@ -1701,10 +1727,10 @@ class MainActivity : Activity() {
         when (n) {
             1 -> overlay.toast("Harika! Şimdi ilk işini satın al")
             2 -> overlay.toast("İlk çalışanın işe başladı")
-            3 -> overlay.toast("Yeni bölüm açıldı: Güçlen")
-            4 -> overlay.toast("Yeni bölüm açıldı: Görevler")
+            3 -> overlay.toast("Yeni bölüm açıldı: Geliştirme")
+            4 -> overlay.toast("Yeni bölüm açıldı: Hedefler")
             5 -> {
-                overlay.toast("Öğretici bitti! Menü açıldı")
+                overlay.toast("Öğretici bitti! Menü artık sağ üstteki profil kutusunda")
                 ui.postDelayed({ showCodeInfo(true) }, 900)
             }
         }
@@ -1738,7 +1764,7 @@ class MainActivity : Activity() {
         if (step >= 5 && g.canPromote() && !promoNotified) {
             promoNotified = true
             Sfx.play(Sfx.QUEST, 0.6f, 1f)
-            overlay.toast("Terfi hazır! Güçlen sekmesine bak")
+            overlay.toast("Terfi hazır! Geliştirme sekmesine bak")
         }
 
         // üst çubuk
@@ -1816,10 +1842,8 @@ class MainActivity : Activity() {
             setT(row.btn, "Al ×" + kk + "\n₺" + Fmt.money(cost))
             row.btn.applyStyle(if (k >= 1) FrameStyle.GOOD else FrameStyle.DISABLED)
         }
-        for (i in modeBtns.indices) {
-            val m = if (i == 0) 1 else if (i == 1) 10 else Game.MODE_MAX
-            modeBtns[i].applyStyle(if (m == buyMode) FrameStyle.GOLD else FrameStyle.SLATE)
-        }
+        val mbb = modeBtn
+        if (mbb != null) setT(mbb, if (buyMode == Game.MODE_MAX) "Maks" else "×" + buyMode)
         if (jobRows.isNotEmpty()) pulse(jobRows[0].btn, step == 1)
     }
 
