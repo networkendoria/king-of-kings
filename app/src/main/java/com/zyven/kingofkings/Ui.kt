@@ -256,6 +256,7 @@ object Icons {
     const val BELL = 7
     const val WARN = 8
     const val MEDAL = 9
+    const val DICE = 10
 
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
@@ -402,6 +403,24 @@ object Icons {
                 path.close()
                 c.drawPath(path, p)
                 c.drawCircle(cx, cy + s * 0.32f, s * 0.08f, p)
+            }
+            DICE -> {
+                r.set(cx - s * 0.36f, cy - s * 0.36f, cx + s * 0.36f, cy + s * 0.36f)
+                p.style = Paint.Style.FILL
+                p.color = color
+                c.drawRoundRect(r, s * 0.1f, s * 0.1f, p)
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = s * 0.06f
+                p.color = ink
+                c.drawRoundRect(r, s * 0.1f, s * 0.1f, p)
+                p.style = Paint.Style.FILL
+                p.color = ink
+                val d = s * 0.15f
+                c.drawCircle(cx - d, cy - d, s * 0.07f, p)
+                c.drawCircle(cx + d, cy - d, s * 0.07f, p)
+                c.drawCircle(cx, cy, s * 0.07f, p)
+                c.drawCircle(cx - d, cy + d, s * 0.07f, p)
+                c.drawCircle(cx + d, cy + d, s * 0.07f, p)
             }
         }
     }

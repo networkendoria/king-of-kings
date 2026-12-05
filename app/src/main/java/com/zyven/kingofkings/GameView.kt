@@ -11,6 +11,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.os.SystemClock
 import android.util.TypedValue
 import android.view.MotionEvent
 import android.view.View
@@ -326,9 +327,12 @@ class GameView(context: Context, private val game: Game) : View(context) {
         text.typeface = Typeface.DEFAULT_BOLD
         text.isFakeBoldText = false
 
-        text.color = Color.rgb(140, 220, 160)
+        val nowEl = SystemClock.elapsedRealtime()
+        val boosted = game.boostActive(nowEl)
+        text.color = if (boosted) Color.rgb(255, 214, 110) else Color.rgb(140, 220, 160)
         text.textSize = sp(15f)
-        c.drawText("+" + Fmt.rate(game.incomePerSec()) + " / sn", cx, dp(98f), text)
+        val rateLine = "+" + Fmt.rate(game.effectiveIncomePerSec()) + " / sn" + (if (boosted) "  ×" + game.boostMult.toInt().toString() else "")
+        c.drawText(rateLine, cx, dp(98f), text)
 
         // alt çubuk: öğretici ya da terfi ilerlemesi
         val bw = w * 0.62f

@@ -46,6 +46,9 @@ class SaveData(var playerId: String, var name: String, var createdAt: Long) {
     var dBuys = 0L
     var dEarn = 0.0
     var dClaim = 0         // alınmış günlük görevler (bit maskesi)
+    var wheelDay = -1      // Şans Çarkı'nın son çevrildiği gün (dayKey); farklıysa yeniden çevrilebilir
+    var ticketDay = -1     // Hızlı Tıklama'nın son oynandığı gün
+    var ticketScore = 0    // Hızlı Tıklama'da bugün alınan en iyi skor (dokunma sayısı)
 
     fun toJson(): JSONObject {
         val o = JSONObject()
@@ -77,6 +80,9 @@ class SaveData(var playerId: String, var name: String, var createdAt: Long) {
         o.put("dbuys", dBuys)
         o.put("dearn", dEarn)
         o.put("dclaim", dClaim)
+        o.put("wday", wheelDay)
+        o.put("tkday", ticketDay)
+        o.put("tksc", ticketScore)
         val a = JSONArray()
         for (g in gens) a.put(g)
         o.put("gens", a)
@@ -124,6 +130,9 @@ class SaveData(var playerId: String, var name: String, var createdAt: Long) {
             d.dBuys = o.optLong("dbuys", 0L).coerceAtLeast(0L)
             d.dEarn = fin(o.optDouble("dearn", 0.0))
             d.dClaim = o.optInt("dclaim", 0).coerceAtLeast(0)
+            d.wheelDay = o.optInt("wday", -1)
+            d.ticketDay = o.optInt("tkday", -1)
+            d.ticketScore = o.optInt("tksc", 0).coerceIn(0, 100000)
             val a = o.optJSONArray("gens")
             if (a != null) {
                 val n = if (a.length() < GEN_MAX) a.length() else GEN_MAX

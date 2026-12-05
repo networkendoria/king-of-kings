@@ -112,16 +112,22 @@ class MainActivity : Activity() {
     private var kartonSub: TextView? = null
     private var kartonTick: Runnable? = null
     private var kartonRunning = false
+    private var wheelView: WheelView? = null
+    private var wheelBtn: RoyalButton? = null
+    private var wheelStatus: TextView? = null
+    private var wheelSpinning = false
+    private var ticketBtn: RoyalButton? = null
+    private var ticketStatus: TextView? = null
     private var coach: CoachView? = null
     private var gameRoot: View? = null
     private var updateChecked = false
     private val rectTmp = RectF()
     private val visRect = Rect()
 
-    private val tabStyles = arrayOf(FrameStyle.WINE, FrameStyle.BRONZE, FrameStyle.PARCH, FrameStyle.BRONZE_CARD, FrameStyle.SLATE)
-    private val tabNames = arrayOf("Yükseltme", "Geliştirme", "Hedefler", "Başarımlar")
+    private val tabStyles = arrayOf(FrameStyle.WINE, FrameStyle.BRONZE, FrameStyle.PARCH, FrameStyle.BRONZE_CARD, FrameStyle.SLATE, FrameStyle.SLATE)
+    private val tabNames = arrayOf("Yükseltme", "Geliştirme", "Hedefler", "Başarımlar", "Mini Oyunlar")
     private val buyModes = intArrayOf(1, 5, 20, 25, Game.MODE_MAX)
-    private val tabIcons = intArrayOf(Icons.COINS, Icons.UP, Icons.SCROLL, Icons.MEDAL)
+    private val tabIcons = intArrayOf(Icons.COINS, Icons.UP, Icons.SCROLL, Icons.MEDAL, Icons.DICE)
 
     private val autosave = object : Runnable {
         override fun run() {
@@ -1165,6 +1171,12 @@ class MainActivity : Activity() {
         jobRows.clear()
         modeBtns.clear()
         modeBtn = null
+        wheelView = null
+        wheelBtn = null
+        wheelStatus = null
+        wheelSpinning = false
+        ticketBtn = null
+        ticketStatus = null
         lastLevel = -1
         achSig = ""
         claimBtns = ArrayList()
@@ -1221,12 +1233,13 @@ class MainActivity : Activity() {
         pages.add(buildPowerPage(g))
         pages.add(buildQuestPage())
         pages.add(buildAchPage())
+        pages.add(buildMinigamesPage(g))
         pages.add(buildMenuPage(g))
 
         val bar = LinearLayout(this)
         bar.orientation = LinearLayout.HORIZONTAL
         bar.setPadding(dp(4), dp(4), dp(4), dp(6))
-        for (i in 0 until 4) {
+        for (i in 0 until 5) {
             val tv = TabView(this, tabIcons[i], T(tabNames[i]))
             val idx = i
             tv.setOnClickListener { onTabClick(idx) }
@@ -1249,6 +1262,7 @@ class MainActivity : Activity() {
             0 -> true
             1 -> step >= 3
             2 -> step >= 4
+            3 -> step >= 5
             else -> step >= 5
         }
     }
@@ -1259,7 +1273,7 @@ class MainActivity : Activity() {
             overlay.toast(T("Menü henüz kilitli"))
             return
         }
-        if (tab == 4) showTab(0) else showTab(4)
+        if (tab == 5) showTab(0) else showTab(5)
     }
 
     private fun onTabClick(i: Int) {
@@ -1279,7 +1293,7 @@ class MainActivity : Activity() {
         holder.setPadding(dp(13), dp(14), dp(13), dp(16))
         holder.addView(pages[i], FrameLayout.LayoutParams(MATCH, MATCH))
         for (k in tabViews.indices) tabViews[k].selectedTab = (k == i)
-        profileBox?.open = (i == 4)
+        profileBox?.open = (i == 5)
         refresh()
     }
 
@@ -1670,6 +1684,181 @@ class MainActivity : Activity() {
         return row
     }
 
+    private fun buildMinigamesPage(g: Game): View {
+        val col = vcol()
+        col.addView(royalTitle(this, T("Mini Oyunlar"), 17f), LinearLayout.LayoutParams(WRAP, WRAP))
+        col.addView(label(T("Günde bir kez oynanabilir, her gün yenilenir."), 11.5f, Pal.SUB, false), lp(2))
+
+        val wc = vcol()
+        wc.gravity = Gravity.CENTER_HORIZONTAL
+        wc.background = RoyalCard(this)
+        wc.setPadding(dp(12), dp(12), dp(12), dp(14))
+        val wt = label(T("Şans Çarkı"), 15f, Pal.GOLD_LIGHT, true)
+        wt.typeface = Fonts.cinzel(this)
+        wt.paint.isFakeBoldText = true
+        wc.addView(wt, LinearLayout.LayoutParams(WRAP, WRAP))
+        val wv = WheelView(this)
+        wc.addView(wv, LinearLayout.LayoutParams(dp(148), dp(148)).also { it.topMargin = dp(8) })
+        val wbtn = RoyalButton(this, T("Çevir"))
+        wbtn.textSize = 14f
+        wbtn.setOnClickListener { spinWheel() }
+        wc.addView(wbtn, LinearLayout.LayoutParams(dp(140), WRAP).also { it.topMargin = dp(10); it.gravity = Gravity.CENTER_HORIZONTAL })
+        val wst = label("", 11f, Pal.SUB, false)
+        wst.gravity = Gravity.CENTER
+        wc.addView(wst, lp(6))
+        wheelView = wv
+        wheelBtn = wbtn
+        wheelStatus = wst
+        col.addView(wc, LinearLayout.LayoutParams(MATCH, WRAP).also { it.topMargin = dp(10) })
+
+        val tc = vcol()
+        tc.background = RoyalCard(this)
+        tc.setPadding(dp(12), dp(10), dp(12), dp(13))
+        val tt = label(T("Hızlı Tıklama"), 15f, Pal.GOLD_LIGHT, true)
+        tt.typeface = Fonts.cinzel(this)
+        tt.paint.isFakeBoldText = true
+        tc.addView(tt, LinearLayout.LayoutParams(WRAP, WRAP))
+        tc.addView(label(T("15 saniyede ne kadar çok dokunursan o kadar kazanırsın."), 11.5f, Pal.SUB, false), lp(2))
+        val tbtn = RoyalButton(this, T("Oyna"))
+        tbtn.textSize = 14f
+        tbtn.setOnClickListener { startTicketGame() }
+        tc.addView(tbtn, LinearLayout.LayoutParams(dp(140), WRAP).also { it.topMargin = dp(10); it.gravity = Gravity.CENTER_HORIZONTAL })
+        val tst = label("", 11f, Pal.SUB, false)
+        tc.addView(tst, lp(6))
+        ticketBtn = tbtn
+        ticketStatus = tst
+        col.addView(tc, LinearLayout.LayoutParams(MATCH, WRAP).also { it.topMargin = dp(10) })
+
+        return pageScroll(col)
+    }
+
+    private fun spinWheel() {
+        val g = game ?: return
+        val wv = wheelView ?: return
+        if (wheelSpinning) return
+        if (g.save.wheelDay == g.save.dayKey) {
+            overlay.toast(T("Bugünlük çarkı çevirdin, yarın tekrar gel"))
+            return
+        }
+        wheelSpinning = true
+        wheelBtn?.applyOn(false)
+        val n = WheelGame.segments.size
+        val sweep = 360f / n
+        val idx = (0 until n).random()
+        val targetMid = idx * sweep + sweep / 2f
+        val cur = wv.rotation
+        val curMod = ((cur % 360f) + 360f) % 360f
+        val desiredMod = ((360f - targetMid) % 360f + 360f) % 360f
+        val delta = ((desiredMod - curMod) + 360f) % 360f
+        val spins = 4 + (0..2).random()
+        val finalRot = cur + delta + spins * 360f
+        Sfx.play(Sfx.CLICK, 0.5f, 1f)
+        wv.animate().rotation(finalRot).setDuration(3200)
+            .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f))
+            .withEndAction {
+                wheelSpinning = false
+                g.save.wheelDay = g.save.dayKey
+                val seg = WheelGame.segments[idx]
+                if (seg.boostSec > 0.0) {
+                    g.grantBoost(2.0, seg.boostSec)
+                    Sfx.play(Sfx.QUEST, 0.7f, 1.1f)
+                    overlay.modal(T("Şanslı günündesin!"), T("1 dakika boyunca kazancın ×2!"), Overlay.Btn(T("Harika")))
+                } else {
+                    val amt = WheelGame.baseAmount(g) * seg.mult
+                    g.grant(amt)
+                    Sfx.play(Sfx.COIN, 0.6f, 1f)
+                    overlay.modal(T("Çark döndü!"), T("Kazandığın: ₺") + Fmt.money(amt), Overlay.Btn(T("Harika")))
+                }
+                saveNow()
+                refresh()
+            }.start()
+    }
+
+    private fun startTicketGame() {
+        val g = game ?: return
+        if (g.save.ticketDay == g.save.dayKey) {
+            overlay.toast(T("Bugünlük hakkın bitti, yarın tekrar gel"))
+            return
+        }
+        var count = 0
+        val col = vcol()
+        col.addView(label(T("İlk dokununca 15 saniyelik sayaç başlar."), 12f, Pal.SUB, false), LinearLayout.LayoutParams(WRAP, WRAP))
+        val timeTv = label("15", 30f, Pal.GOLD_LIGHT, true)
+        timeTv.typeface = Fonts.deco(this)
+        timeTv.gravity = Gravity.CENTER
+        col.addView(timeTv, lp(6).also { it.width = MATCH })
+        val cntTv = label("0", 42f, Pal.TEXT, true)
+        cntTv.gravity = Gravity.CENTER
+        col.addView(cntTv, lp(2).also { it.width = MATCH })
+        val tapArea = LinearLayout(this)
+        tapArea.gravity = Gravity.CENTER
+        tapArea.background = RoyalCard(this)
+        tapArea.isClickable = true
+        val tapLbl = label(T("DOKUN"), 16f, Pal.GOLD_LIGHT, true)
+        tapLbl.typeface = Fonts.cinzel(this)
+        tapLbl.paint.isFakeBoldText = true
+        tapArea.addView(tapLbl)
+        col.addView(tapArea, LinearLayout.LayoutParams(MATCH, dp(130)).also { it.topMargin = dp(10) })
+
+        var started = false
+        var timer: android.os.CountDownTimer? = null
+        tapArea.setOnClickListener {
+            if (!started) {
+                started = true
+                Sfx.play(Sfx.CLICK, 0.5f, 1f)
+                timer = object : android.os.CountDownTimer(15000, 100) {
+                    override fun onTick(ms: Long) {
+                        setT(timeTv, ((ms + 999) / 1000).toString())
+                    }
+
+                    override fun onFinish() {
+                        overlay.closeTop()
+                        finishTicketGame(count)
+                    }
+                }
+                timer?.start()
+            } else {
+                count++
+                setT(cntTv, count.toString())
+                Sfx.play(Sfx.TAP, 0.4f, 0.9f + (count % 7) * 0.03f)
+            }
+        }
+        overlay.modalView(T("Hızlı Tıklama"), col)
+    }
+
+    private fun finishTicketGame(count: Int) {
+        val g = game ?: return
+        g.save.ticketDay = g.save.dayKey
+        g.save.ticketScore = count
+        val amt = WheelGame.baseAmount(g) * (0.3 + count * 0.12)
+        g.grant(amt)
+        saveNow()
+        Sfx.play(Sfx.COIN, 0.6f, 1f)
+        overlay.modal(
+            T("Süre bitti!"),
+            count.toString() + T(" dokunuş.\n\nKazandığın: ₺") + Fmt.money(amt),
+            Overlay.Btn(T("Harika"))
+        )
+        refresh()
+    }
+
+    private fun refreshMinigames(g: Game) {
+        val wb = wheelBtn
+        val ws = wheelStatus
+        if (wb != null && ws != null) {
+            val canWheel = g.save.wheelDay != g.save.dayKey
+            wb.applyOn(canWheel && !wheelSpinning)
+            setT(ws, if (canWheel) T("Bugün hakkın var!") else T("Yarın tekrar gel"))
+        }
+        val tb = ticketBtn
+        val ts = ticketStatus
+        if (tb != null && ts != null) {
+            val canTicket = g.save.ticketDay != g.save.dayKey
+            tb.applyOn(canTicket)
+            setT(ts, if (canTicket) T("Bugün hakkın var!") else T("Bugünkü skorun: ") + g.save.ticketScore + T(" dokunuş · yarın tekrar gel"))
+        }
+    }
+
     private fun buildMenuPage(g: Game): View {
         val col = vcol()
 
@@ -1797,7 +1986,7 @@ class MainActivity : Activity() {
         settings.edit().putString("lang", if (Lang.en) "en" else "tr").apply()
         val g = game ?: return
         showGame(g)
-        showTab(4)
+        showTab(5)
     }
 
     private fun showProfileEdit() {
@@ -1843,7 +2032,7 @@ class MainActivity : Activity() {
                 g.save.avatar = pick
                 saveNow()
                 showGame(g)
-                showTab(4)
+                showTab(5)
                 overlay.toast(T("Profil güncellendi"))
             }, check = {
                 val raw = et.text.toString().trim()
@@ -1996,6 +2185,7 @@ class MainActivity : Activity() {
         refreshPower(g, step)
         refreshQuests(g, step)
         refreshAch(g, step)
+        refreshMinigames(g)
         refreshMenu()
         val pbx = profileBox
         if (pbx != null) {

@@ -256,8 +256,33 @@ class Game(val save: SaveData) {
         return v
     }
 
+    // Mini oyun ödülü: geçici kazanç çarpanı. Kayıtta tutulmaz, yalnızca bu oturum için geçerlidir.
+    @Volatile var boostUntil = 0L
+    @Volatile var boostMult = 1.0
+
+    fun boostActive(nowElapsed: Long): Boolean = boostUntil > nowElapsed
+
+    fun boostLeftSec(nowElapsed: Long): Double =
+        if (boostActive(nowElapsed)) (boostUntil - nowElapsed) / 1000.0 else 0.0
+
+    /** Mini oyun ödülü olarak geçici kazanç çarpanı verir (yenisi eskisinin üstüne eklenmez, üst sınırla değiştirir). */
+    fun grantBoost(mult: Double, seconds: Double) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val until = now + (seconds * 1000.0).toLong()
+        if (!boostActive(now) || until > boostUntil) {
+            boostMult = mult
+        }
+        if (until > boostUntil) boostUntil = until
+    }
+
+    fun effectiveIncomePerSec(): Double {
+        val base = incomePerSec()
+        val now = android.os.SystemClock.elapsedRealtime()
+        return if (boostActive(now)) base * boostMult else base
+    }
+
     fun update(dt: Double) {
-        val inc = incomePerSec()
+        val inc = effectiveIncomePerSec()
         if (inc > 0.0) add(inc * dt)
     }
 
