@@ -60,19 +60,20 @@ class FrameStyle(
     companion object {
         private fun c(s: String): Int = Color.parseColor(s)
 
-        val GOLD = FrameStyle(c("#FFD66E"), c("#D79A22"), c("#FFF3C2"), c("#6B3F0A"), c("#FFF3C2"), c("#2A1604"))
-        val GOOD = FrameStyle(c("#58C877"), c("#25823F"), c("#C4F7D0"), c("#0C3A1B"), c("#C4F7D0"), c("#FFFFFF"))
-        val DISABLED = FrameStyle(c("#5E4C52"), c("#3C2F34"), c("#8F7C82"), c("#1F171A"), c("#8F7C82"), c("#BBA9AD"))
-        val WINE = FrameStyle(c("#4B1C2C"), c("#2C0F1A"), c("#C98B1E"), c("#12050A"), c("#F0C77A"), c("#F5E9DA"))
-        val CARD = FrameStyle(c("#5A2536"), c("#3A1523"), c("#9B6A2A"), c("#14060B"), c("#F0C77A"), c("#F5E9DA"))
-        val BRONZE = FrameStyle(c("#7A4D26"), c("#44270F"), c("#E2AE62"), c("#1B0E06"), c("#F6D08A"), c("#FBEFD9"))
-        val BRONZE_CARD = FrameStyle(c("#8D5B2E"), c("#5A3416"), c("#E9BB78"), c("#24130A"), c("#F6D08A"), c("#FBEFD9"))
-        val PARCH = FrameStyle(c("#F2E0B9"), c("#D8BC87"), c("#FFF8E2"), c("#6B4A22"), c("#8B5E2B"), c("#3A2410"))
-        val PARCH_CARD = FrameStyle(c("#FFF5DA"), c("#EBD7A6"), c("#FFFFFF"), c("#8B6A38"), c("#B08A4A"), c("#3A2410"))
-        val SLATE = FrameStyle(c("#33415A"), c("#1B2436"), c("#8197BA"), c("#0A0E16"), c("#B3C5E0"), c("#EAF0FA"))
+        // Kraliyet teması: GOLD = birincil (bordo yüz, altın kenar), SLATE = ikincil (koyu bordo)
+        val GOLD = FrameStyle(c("#A82A3E"), c("#5B0F1C"), c("#FFD66E"), c("#2A0508"), c("#FFD66E"), c("#FFF1CC"))
+        val GOOD = FrameStyle(c("#33915A"), c("#17512F"), c("#D9E8A8"), c("#0A2616"), c("#D9E8A8"), c("#FFFFFF"))
+        val DISABLED = FrameStyle(c("#4A3A40"), c("#2C2226"), c("#6D5B61"), c("#140D10"), c("#6D5B61"), c("#A8979C"))
+        val WINE = FrameStyle(c("#2E0F1B"), c("#1A0710"), c("#B98A2E"), c("#0B0306"), c("#FFD66E"), c("#F5E9DA"))
+        val CARD = FrameStyle(c("#3A1523"), c("#220B14"), c("#B98A2E"), c("#0B0306"), c("#FFD66E"), c("#F5E9DA"))
+        val BRONZE = FrameStyle(c("#2E0F1B"), c("#1A0710"), c("#B98A2E"), c("#0B0306"), c("#FFD66E"), c("#F5E9DA"))
+        val BRONZE_CARD = FrameStyle(c("#46192B"), c("#2C101C"), c("#B98A2E"), c("#0B0306"), c("#FFD66E"), c("#F5E9DA"))
+        val PARCH = FrameStyle(c("#2E0F1B"), c("#1A0710"), c("#B98A2E"), c("#0B0306"), c("#FFD66E"), c("#F5E9DA"))
+        val PARCH_CARD = FrameStyle(c("#46192B"), c("#2C101C"), c("#B98A2E"), c("#0B0306"), c("#FFD66E"), c("#F5E9DA"))
+        val SLATE = FrameStyle(c("#4B2433"), c("#2C121D"), c("#A97F3A"), c("#0B0306"), c("#D9B567"), c("#F0E2C8"))
         val ALERT = FrameStyle(c("#4A1414"), c("#2B0A0A"), c("#E0693A"), c("#0E0303"), c("#F6B08A"), c("#FFEDE4"))
         val ALERT_PLATE = FrameStyle(c("#E24B3B"), c("#A31F1A"), c("#FFC2B2"), c("#4A0B08"), c("#FFC2B2"), c("#FFFFFF"))
-        val SLATE_CARD = FrameStyle(c("#3C4B67"), c("#222C42"), c("#8EA3C6"), c("#0B101A"), c("#B3C5E0"), c("#EAF0FA"))
+        val SLATE_CARD = FrameStyle(c("#3C1A28"), c("#26101A"), c("#A97F3A"), c("#0B0306"), c("#D9B567"), c("#F0E2C8"))
     }
 }
 
@@ -128,7 +129,7 @@ class BevelDrawable(
             val gl = top + (bottom - top) * 0.5f
             glossShader = LinearGradient(
                 0f, top, 0f, gl,
-                Color.argb(95, 255, 255, 255), Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP
+                Color.argb(60, 255, 255, 255), Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP
             )
             lastTop = top
             lastBottom = bottom
@@ -155,21 +156,33 @@ class BevelDrawable(
         c.drawRoundRect(rect2, r, r, p)
         p.style = Paint.Style.FILL
 
-        // perçinler
+        // köşebentler (büyük panellerde)
         if (studs && b.width() > ctx.dpf(60f) && bottom - top > ctx.dpf(40f)) {
-            val inset = ctx.dpf(8f)
-            val sr = ctx.dpf(2.6f)
-            val xs = floatArrayOf(left + inset, right - inset)
-            val ys = floatArrayOf(top + inset, bottom - inset)
-            for (x in xs) for (y in ys) {
-                p.color = style.rimDark
-                p.alpha = a
-                c.drawCircle(x, y + 1f, sr + 0.6f, p)
-                p.color = style.stud
-                p.alpha = a
-                c.drawCircle(x, y, sr, p)
-            }
+            val inset = ctx.dpf(7f)
+            val len = ctx.dpf(11f)
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = ctx.dpf(1.8f)
+            p.strokeCap = Paint.Cap.ROUND
+            p.strokeJoin = Paint.Join.ROUND
+            p.color = style.stud
+            p.alpha = a
+            corner(c, left + inset, top + inset, len, 1f, 1f)
+            corner(c, right - inset, top + inset, len, -1f, 1f)
+            corner(c, left + inset, bottom - inset, len, 1f, -1f)
+            corner(c, right - inset, bottom - inset, len, -1f, -1f)
+            p.style = Paint.Style.FILL
+            p.strokeCap = Paint.Cap.BUTT
         }
+    }
+
+    private val cpath = Path()
+
+    private fun corner(c: Canvas, x: Float, y: Float, len: Float, sx: Float, sy: Float) {
+        cpath.reset()
+        cpath.moveTo(x + sx * len, y)
+        cpath.lineTo(x, y)
+        cpath.lineTo(x, y + sy * len)
+        c.drawPath(cpath, p)
     }
 
     override fun isStateful(): Boolean = true
@@ -208,8 +221,9 @@ class UiButton(
     init {
         text = label
         gravity = Gravity.CENTER
-        typeface = Typeface.DEFAULT_BOLD
-        textSize = 16f
+        typeface = Fonts.cinzel(ctx)
+        paint.isFakeBoldText = true
+        textSize = 15f
         setTextColor(style.text)
         background = bev
         isClickable = true
@@ -423,8 +437,9 @@ class TabView(ctx: Context, private val kind: Int, private val label: String) : 
     init {
         isClickable = true
         tp.textAlign = Paint.Align.CENTER
-        tp.typeface = Typeface.DEFAULT_BOLD
-        tp.textSize = ctx.dpf(11f)
+        tp.typeface = Fonts.cinzel(ctx)
+        tp.isFakeBoldText = true
+        tp.textSize = ctx.dpf(10f)
         gp.style = Paint.Style.STROKE
         gp.strokeWidth = ctx.dpf(3f)
     }
@@ -448,11 +463,11 @@ class TabView(ctx: Context, private val kind: Int, private val label: String) : 
             fg = Color.parseColor("#9A888D")
             ink = Color.parseColor("#3C2F34")
         } else if (selectedTab) {
-            fg = Color.parseColor("#2A1604")
-            ink = Color.parseColor("#FFD66E")
+            fg = Color.parseColor("#FFE9B8")
+            ink = Color.parseColor("#3A0A12")
         } else {
-            fg = Color.parseColor("#EAF0FA")
-            ink = Color.parseColor("#1B2436")
+            fg = Color.parseColor("#E7D3A8")
+            ink = Color.parseColor("#12050A")
         }
         Icons.draw(c, if (locked) Icons.LOCK else kind, w / 2f, h * 0.36f, h * 0.38f, fg, ink)
         tp.color = fg
@@ -506,6 +521,12 @@ class BarView(ctx: Context) : View(ctx) {
             c.drawRoundRect(r, rad - inset, rad - inset, p)
             p.shader = null
         }
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = context.dpf(1f)
+        p.color = Color.BLACK
+        r.set(0.5f, 0.5f, w - 0.5f, h - 0.5f)
+        c.drawRoundRect(r, rad, rad, p)
+        p.style = Paint.Style.FILL
     }
 }
 
@@ -590,8 +611,8 @@ class Overlay(private val ctx: Context, private val host: FrameLayout) {
         val t = TextView(ctx)
         t.text = title
         t.gravity = Gravity.CENTER
-        t.typeface = Typeface.DEFAULT_BOLD
-        t.textSize = 18f
+        t.typeface = Fonts.deco(ctx)
+        t.textSize = 16f
         t.setTextColor(FrameStyle.GOLD.text)
         t.background = BevelDrawable(ctx, FrameStyle.GOLD, 10f, false, 3f)
         t.setPadding(ctx.dpi(12), ctx.dpi(8), ctx.dpi(12), ctx.dpi(11))
@@ -787,100 +808,37 @@ class ToggleRow(ctx: Context, title: String, desc: String, icon: Int) : LinearLa
     }
 }
 
-/** Profil resimleri: iki çöp adam (0 erkek, 1 kız) ve taç çizimi. Hepsi kodla çizilir. */
+/** Profil resimleri: 0 erkek kral, 1 kraliçe portresi (res/drawable-nodpi) ve taç rozeti. */
 object AvatarArt {
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val clip = Path()
     private val r = RectF()
-    private val ink = Color.parseColor("#1B1B24")
+    private val src = android.graphics.Rect()
 
-    private fun thick(c: Canvas, ctx: Context, x1: Float, y1: Float, x2: Float, y2: Float, w: Float, fill: Int) {
-        p.style = Paint.Style.STROKE
-        p.strokeCap = Paint.Cap.ROUND
-        p.color = ink
-        p.strokeWidth = w + ctx.dpf(3f)
-        c.drawLine(x1, y1, x2, y2, p)
-        p.color = fill
-        p.strokeWidth = w
-        c.drawLine(x1, y1, x2, y2, p)
-    }
-
-    /** (l, t, r, b) alanına, köşeleri yuvarlak bir portre çizer. */
+    /** (l, t, r, b) alanına, köşeleri yuvarlak, ortadan kırpılmış bir portre çizer. */
     fun portrait(c: Canvas, ctx: Context, l: Float, t: Float, rt: Float, b: Float, profile: Int) {
         r.set(l, t, rt, b)
         clip.reset()
         clip.addRoundRect(r, ctx.dpf(9f), ctx.dpf(9f), Path.Direction.CW)
         c.save()
         c.clipPath(clip)
-
-        val girl = profile == 1
-        val skyTop = if (girl) Color.parseColor("#FFB46B") else Color.parseColor("#6EC3FF")
-        val skyBot = if (girl) Color.parseColor("#E5603A") else Color.parseColor("#2F7BD8")
-        val shirt = if (girl) Color.parseColor("#A25BD6") else Color.parseColor("#2FA86B")
-        p.style = Paint.Style.FILL
-        p.shader = LinearGradient(0f, t, 0f, b, skyTop, skyBot, Shader.TileMode.CLAMP)
-        c.drawRect(l, t, rt, b, p)
+        val bmp = Art.get(ctx, if (profile == 1) R.drawable.portrait_queen else R.drawable.portrait_king)
+        val aspect = (rt - l) / (b - t)
+        val sw: Int
+        val sh: Int
+        if (aspect < 1f) {
+            sh = bmp.height
+            sw = (sh * aspect).toInt()
+        } else {
+            sw = bmp.width
+            sh = (sw / aspect).toInt()
+        }
+        val sx = (bmp.width - sw) / 2
+        val sy = ((bmp.height - sh) * 0.3f).toInt()
+        src.set(sx, sy, sx + sw, sy + sh)
         p.shader = null
-
-        val cx = (l + rt) / 2f
-        val ph = b - t
-        val pw = rt - l
-        val neckY = t + ph * 0.56f
-        thick(c, ctx, cx, neckY, cx, b + ph * 0.1f, pw * 0.22f, shirt)
-        thick(c, ctx, cx, neckY + ph * 0.10f, cx - pw * 0.40f, b + ph * 0.05f, pw * 0.13f, shirt)
-        thick(c, ctx, cx, neckY + ph * 0.10f, cx + pw * 0.40f, b + ph * 0.05f, pw * 0.13f, shirt)
-        val hr = pw * 0.27f
-        val hy = t + ph * 0.34f
-        val hair = Color.parseColor("#5A3418")
-        if (girl) {
-            // arkadaki saç ve at kuyruğu
-            p.style = Paint.Style.FILL
-            p.color = hair
-            c.drawCircle(cx, hy - hr * 0.05f, hr * 1.12f, p)
-            r.set(cx + hr * 0.7f, hy - hr * 0.2f, cx + hr * 1.75f, hy + hr * 1.25f)
-            c.drawOval(r, p)
-            p.style = Paint.Style.STROKE
-            p.strokeWidth = ctx.dpf(2f)
-            p.color = ink
-            c.drawOval(r, p)
-        }
         p.style = Paint.Style.FILL
-        p.color = Color.parseColor("#FFE2B8")
-        c.drawCircle(cx, hy, hr, p)
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = ctx.dpf(2.2f)
-        p.color = ink
-        c.drawCircle(cx, hy, hr, p)
-        if (girl) {
-            // kâkül
-            p.style = Paint.Style.FILL
-            p.color = hair
-            r.set(cx - hr * 1.02f, hy - hr * 1.02f, cx + hr * 1.02f, hy + hr * 0.5f)
-            c.drawArc(r, 185f, 170f, true, p)
-        }
-        // yüz
-        p.style = Paint.Style.FILL
-        p.color = ink
-        c.drawCircle(cx - hr * 0.38f, hy + hr * 0.05f, hr * 0.11f, p)
-        c.drawCircle(cx + hr * 0.38f, hy + hr * 0.05f, hr * 0.11f, p)
-        p.style = Paint.Style.STROKE
-        p.strokeCap = Paint.Cap.ROUND
-        p.strokeWidth = ctx.dpf(2f)
-        r.set(cx - hr * 0.45f, hy + hr * 0.08f, cx + hr * 0.45f, hy + hr * 0.66f)
-        c.drawArc(r, 20f, 140f, false, p)
-        if (girl) {
-            // pembe fiyonk
-            p.style = Paint.Style.FILL
-            p.color = Color.parseColor("#FF6FA8")
-            val bx = cx + hr * 0.95f
-            val by = hy - hr * 0.55f
-            r.set(bx - hr * 0.55f, by - hr * 0.28f, bx, by + hr * 0.28f)
-            c.drawOval(r, p)
-            r.set(bx, by - hr * 0.28f, bx + hr * 0.55f, by + hr * 0.28f)
-            c.drawOval(r, p)
-            p.color = Color.parseColor("#D8322B")
-            c.drawCircle(bx, by, hr * 0.14f, p)
-        }
+        c.drawBitmap(bmp, src, r, p)
         c.restore()
     }
 

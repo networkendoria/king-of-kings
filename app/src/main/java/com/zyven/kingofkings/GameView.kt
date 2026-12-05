@@ -308,6 +308,7 @@ class GameView(context: Context, private val game: Game) : View(context) {
         text.typeface = Typeface.DEFAULT_BOLD
         text.setShadowLayer(dp(3f), 0f, dp(1f), Color.BLACK)
 
+        text.typeface = Fonts.deco(context)
         text.color = gold
         text.textSize = sp(20f)
         val rankLine = T(game.rank.name).uppercase() + "  ·  " + T(game.rank.place)
@@ -318,8 +319,12 @@ class GameView(context: Context, private val game: Game) : View(context) {
         c.drawText(rankLine, cx, dp(30f), text)
 
         text.color = Color.WHITE
+        text.typeface = Fonts.cinzel(context)
+        text.isFakeBoldText = true
         text.textSize = sp(38f)
         c.drawText("₺" + Fmt.money(game.save.money), cx, dp(74f), text)
+        text.typeface = Typeface.DEFAULT_BOLD
+        text.isFakeBoldText = false
 
         text.color = Color.rgb(140, 220, 160)
         text.textSize = sp(15f)

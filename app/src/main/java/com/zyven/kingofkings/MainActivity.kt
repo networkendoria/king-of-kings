@@ -238,7 +238,7 @@ class MainActivity : Activity() {
         t.text = text
         t.textSize = size
         t.setTextColor(color)
-        if (bold) t.typeface = Typeface.DEFAULT_BOLD
+        if (bold) t.typeface = if (color == Pal.GOLD && size >= 18f) Fonts.deco(this) else Typeface.DEFAULT_BOLD
         return t
     }
 
@@ -1275,13 +1275,8 @@ class MainActivity : Activity() {
         val holder = panelHolder ?: return
         tab = i
         holder.removeAllViews()
-        if (i == 0) {
-            holder.background = RoyalPanel(this)
-            holder.setPadding(dp(13), dp(14), dp(13), dp(16))
-        } else {
-            holder.background = BevelDrawable(this, tabStyles[i], 16f, true, 4f)
-            holder.setPadding(dp(10), dp(10), dp(10), dp(14))
-        }
+        holder.background = RoyalPanel(this)
+        holder.setPadding(dp(13), dp(14), dp(13), dp(16))
         holder.addView(pages[i], FrameLayout.LayoutParams(MATCH, MATCH))
         for (k in tabViews.indices) tabViews[k].selectedTab = (k == i)
         profileBox?.open = (i == 4)
@@ -1516,10 +1511,10 @@ class MainActivity : Activity() {
         val card = cardBox(FrameStyle.PARCH_CARD)
         card.addView(MedalView(this, earned), LinearLayout.LayoutParams(dp(46), dp(46)))
         val mid = vcol()
-        mid.addView(label(T(a.title), 14f, Pal.INK, true), LinearLayout.LayoutParams(WRAP, WRAP))
-        mid.addView(label(T(a.desc), 12f, Color.parseColor("#6A4B28"), false), lp(1))
+        mid.addView(label(T(a.title), 14f, Pal.TEXT, true), LinearLayout.LayoutParams(WRAP, WRAP))
+        mid.addView(label(T(a.desc), 12f, Pal.SUB, false), lp(1))
         if (earned) {
-            mid.addView(label(T("Kazanıldı  ·  +") + Achievements.XP + " XP", 12f, Color.parseColor("#25823F"), true), lp(4))
+            mid.addView(label(T("Kazanıldı  ·  +") + Achievements.XP + " XP", 12f, Pal.GAIN, true), lp(4))
         } else {
             val pb = BarView(this)
             pb.progress = Quests.fraction(g, a)
@@ -1558,7 +1553,7 @@ class MainActivity : Activity() {
 
         // Öğretici sırasında sadece ilk görev gösterilir: şaşıracak başka kart yok.
         if (g.save.tut == 4) {
-            col.addView(label(T("İlk görevin"), 15f, Pal.INK, true), LinearLayout.LayoutParams(WRAP, WRAP))
+            col.addView(label(T("İlk görevin"), 15f, Pal.TEXT, true), LinearLayout.LayoutParams(WRAP, WRAP))
             col.addView(questCard(g, Quests.perm[0], false), questLp())
             return
         }
@@ -1568,7 +1563,7 @@ class MainActivity : Activity() {
         for (q in Quests.perm) if (!Quests.isClaimed(g, q, false) && Quests.isDone(g, q)) readyCount++
         for (q in Quests.daily) if (!Quests.isClaimed(g, q, true) && Quests.isDone(g, q)) readyCount++
         if (readyCount > 0) {
-            col.addView(label(T("Ödülü hazır"), 15f, Pal.INK, true), LinearLayout.LayoutParams(WRAP, WRAP))
+            col.addView(label(T("Ödülü hazır"), 15f, Pal.TEXT, true), LinearLayout.LayoutParams(WRAP, WRAP))
             for (q in Quests.perm) {
                 if (!Quests.isClaimed(g, q, false) && Quests.isDone(g, q)) col.addView(questCard(g, q, false), questLp())
             }
@@ -1577,13 +1572,13 @@ class MainActivity : Activity() {
             }
         }
 
-        col.addView(label(T("Günlük görevler"), 15f, Pal.INK, true), lp(if (readyCount > 0) 8 else 0))
+        col.addView(label(T("Günlük görevler"), 15f, Pal.TEXT, true), lp(if (readyCount > 0) 8 else 0))
         for (q in Quests.daily) {
             if (!Quests.isClaimed(g, q, true) && Quests.isDone(g, q)) continue
             col.addView(questCard(g, q, true), questLp())
         }
 
-        col.addView(label(T("Hedefler"), 15f, Pal.INK, true), lp(8))
+        col.addView(label(T("Hedefler"), 15f, Pal.TEXT, true), lp(8))
         var shown = 0
         for (q in Quests.perm) {
             if (shown >= 4) break
@@ -1592,7 +1587,7 @@ class MainActivity : Activity() {
             shown++
         }
         if (shown == 0) {
-            col.addView(label(T("Şimdilik başka hedef yok. Yenileri geliyor!"), 13f, Pal.INK, false), lp(4))
+            col.addView(label(T("Şimdilik başka hedef yok. Yenileri geliyor!"), 13f, Pal.TEXT, false), lp(4))
         }
     }
 
@@ -1605,8 +1600,8 @@ class MainActivity : Activity() {
     private fun questCard(g: Game, q: QuestDef, daily: Boolean): View {
         val card = cardBox(FrameStyle.PARCH_CARD)
         val mid = vcol()
-        mid.addView(label(T(q.title), 14f, Pal.INK, true), LinearLayout.LayoutParams(WRAP, WRAP))
-        mid.addView(label(T(q.desc), 12f, Color.parseColor("#6A4B28"), false), lp(1))
+        mid.addView(label(T(q.title), 14f, Pal.TEXT, true), LinearLayout.LayoutParams(WRAP, WRAP))
+        mid.addView(label(T(q.desc), 12f, Pal.SUB, false), lp(1))
         val pb = BarView(this)
         pb.progress = Quests.fraction(g, q)
         mid.addView(pb, LinearLayout.LayoutParams(MATCH, dp(7)).also { it.topMargin = dp(6) })
@@ -1711,7 +1706,7 @@ class MainActivity : Activity() {
         val xlp = LinearLayout.LayoutParams(0, dp(9), 1f)
         xlp.setMargins(dp(8), 0, dp(8), 0)
         lvRow.addView(xb, xlp)
-        lvRow.addView(label((lv + 1).toString(), 13f, Color.parseColor("#7A5A2E"), true), LinearLayout.LayoutParams(WRAP, WRAP))
+        lvRow.addView(label((lv + 1).toString(), 13f, Pal.SUB, true), LinearLayout.LayoutParams(WRAP, WRAP))
         right.addView(lvRow, lp(8))
 
         val medals = LinearLayout(this)
@@ -1791,7 +1786,7 @@ class MainActivity : Activity() {
         val ver = label("v" + versionName(), 18f, FrameStyle.SLATE.text, true)
         ver.gravity = Gravity.CENTER
         col.addView(ver, lp(16))
-        val cp = label("© 2026 Zyven Studios", 12f, Color.parseColor("#9FB0CC"), false)
+        val cp = label("© 2026 Zyven Studios", 12f, Pal.SUB, false)
         cp.gravity = Gravity.CENTER
         col.addView(cp, lp(2))
         return pageScroll(col)
