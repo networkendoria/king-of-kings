@@ -308,6 +308,7 @@ object Lang {
         "Tam çarpan" to "Max multiplier",
         "Yükselt" to "Upgrade",
         "Mini Oyunlar" to "Mini Games",
+        "Oyunlar" to "Games",
         "Günde bir kez oynanabilir, her gün yenilenir." to "Playable once a day, resets every day.",
         "Şans Çarkı" to "Wheel of Fortune",
         "Çevir" to "Spin",

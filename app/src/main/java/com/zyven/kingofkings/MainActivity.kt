@@ -125,7 +125,7 @@ class MainActivity : Activity() {
     private val visRect = Rect()
 
     private val tabStyles = arrayOf(FrameStyle.WINE, FrameStyle.BRONZE, FrameStyle.PARCH, FrameStyle.BRONZE_CARD, FrameStyle.SLATE, FrameStyle.SLATE)
-    private val tabNames = arrayOf("Yükseltme", "Geliştirme", "Hedefler", "Başarımlar", "Mini Oyunlar")
+    private val tabNames = arrayOf("Yükseltme", "Geliştirme", "Hedefler", "Başarımlar", "Oyunlar")
     private val buyModes = intArrayOf(1, 5, 20, 25, Game.MODE_MAX)
     private val tabIcons = intArrayOf(Icons.COINS, Icons.UP, Icons.SCROLL, Icons.MEDAL, Icons.DICE)
 
@@ -1742,20 +1742,25 @@ class MainActivity : Activity() {
         }
         wheelSpinning = true
         wheelBtn?.applyOn(false)
-        val n = WheelGame.segments.size
-        val sweep = 360f / n
-        val idx = (0 until n).random()
-        val targetMid = idx * sweep + sweep / 2f
+        val idx = WheelGame.pickIndex()
+        val st = WheelGame.starts()
+        val sw = WheelGame.sweeps()
+        val targetMid = st[idx] + sw[idx] / 2f
         val cur = wv.rotation
         val curMod = ((cur % 360f) + 360f) % 360f
         val desiredMod = ((360f - targetMid) % 360f + 360f) % 360f
         val delta = ((desiredMod - curMod) + 360f) % 360f
         val spins = 4 + (0..2).random()
+        val startRot = cur
         val finalRot = cur + delta + spins * 360f
         Sfx.play(Sfx.CLICK, 0.5f, 1f)
-        wv.animate().rotation(finalRot).setDuration(3200)
-            .setInterpolator(android.view.animation.DecelerateInterpolator(1.6f))
-            .withEndAction {
+        val anim = android.animation.ValueAnimator.ofFloat(startRot, finalRot)
+        anim.duration = 3200
+        anim.interpolator = android.view.animation.DecelerateInterpolator(1.6f)
+        anim.addUpdateListener { a -> wv.rotation = a.animatedValue as Float }
+        anim.addListener(object : android.animation.AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: android.animation.Animator) {
+                wv.rotation = finalRot
                 wheelSpinning = false
                 g.save.wheelDay = g.save.dayKey
                 val seg = WheelGame.segments[idx]
@@ -1771,7 +1776,9 @@ class MainActivity : Activity() {
                 }
                 saveNow()
                 refresh()
-            }.start()
+            }
+        })
+        anim.start()
     }
 
     private fun startTicketGame() {
