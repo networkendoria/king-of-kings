@@ -32,6 +32,17 @@ object Pal {
     val RED = Color.parseColor("#FF6B6B")
     val GREEN = Color.parseColor("#8CDCA0")
     val INK = Color.parseColor("#3A2410")
+
+    // Kraliyet teması (Royal.kt)
+    val GOLD_LIGHT = Color.parseColor("#FFD66E")
+    val GOLD_DARK = Color.parseColor("#8A5A12")
+    val PANEL_TOP = Color.parseColor("#2E0F1B")
+    val PANEL_BOTTOM = Color.parseColor("#1A0710")
+    val CARD_TOP = Color.parseColor("#3A1523")
+    val CARD_BOTTOM = Color.parseColor("#220B14")
+    val CRIMSON_TOP = Color.parseColor("#9A2236")
+    val CRIMSON_BOTTOM = Color.parseColor("#5B0F1C")
+    val GAIN = Color.parseColor("#8CDCA0")
 }
 
 fun Context.dpf(v: Float): Float = v * resources.displayMetrics.density

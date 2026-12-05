@@ -20,6 +20,9 @@ import android.os.Looper
 import android.text.Editable
 import android.text.InputFilter
 import android.text.InputType
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
@@ -51,11 +54,12 @@ class MainActivity : Activity() {
 
     private class JobRow(
         val root: LinearLayout,
-        val badge: TextView,
-        val title: TextView,
+        val badge: Medallion,
+        val title: FitText,
         val sub: TextView,
-        val bar: BarView,
-        val btn: UiButton
+        val bar: RoyalBar,
+        val ms: TextView,
+        val btn: RoyalButton
     )
 
     private lateinit var store: SaveStore
@@ -83,7 +87,7 @@ class MainActivity : Activity() {
     private val jobRows = ArrayList<JobRow>()
     private val modeBtns = ArrayList<UiButton>()
     private var modeRow: LinearLayout? = null
-    private var modeBtn: UiButton? = null
+    private var modeBtn: RoyalButton? = null
     private var profileBox: ProfileBox? = null
     private var lastLevel = -1
     private var achCol: LinearLayout? = null
@@ -1271,8 +1275,13 @@ class MainActivity : Activity() {
         val holder = panelHolder ?: return
         tab = i
         holder.removeAllViews()
-        holder.background = BevelDrawable(this, tabStyles[i], 16f, true, 4f)
-        holder.setPadding(dp(10), dp(10), dp(10), dp(14))
+        if (i == 0) {
+            holder.background = RoyalPanel(this)
+            holder.setPadding(dp(13), dp(14), dp(13), dp(16))
+        } else {
+            holder.background = BevelDrawable(this, tabStyles[i], 16f, true, 4f)
+            holder.setPadding(dp(10), dp(10), dp(10), dp(14))
+        }
         holder.addView(pages[i], FrameLayout.LayoutParams(MATCH, MATCH))
         for (k in tabViews.indices) tabViews[k].selectedTab = (k == i)
         profileBox?.open = (i == 4)
@@ -1308,20 +1317,19 @@ class MainActivity : Activity() {
         val mr = LinearLayout(this)
         mr.orientation = LinearLayout.HORIZONTAL
         mr.gravity = Gravity.CENTER_VERTICAL
-        val ttl = label(T("Yükseltmeler"), 17f, FrameStyle.WINE.text, true)
+        val ttl = royalTitle(this, T("Yükseltmeler"), 17f)
         mr.addView(ttl, LinearLayout.LayoutParams(0, WRAP, 1f))
-        val mb = UiButton(this, "×1", FrameStyle.GOLD)
+        val mb = RoyalButton(this, "×1")
         mb.textSize = 15f
         mb.minWidth = dp(76)
-        mb.setPadding(dp(10), dp(5), dp(10), dp(9))
         mb.setOnClickListener {
             val i = buyModes.indexOf(buyMode)
             buyMode = buyModes[(i + 1) % buyModes.size]
             refresh()
         }
-        modeBtn = mb
         val blp = LinearLayout.LayoutParams(WRAP, WRAP)
-        blp.setMargins(dp(3), 0, dp(3), dp(6))
+        blp.setMargins(dp(3), 0, dp(3), dp(8))
+        modeBtn = mb
         mr.addView(mb, blp)
         modeRow = mr
         col.addView(mr, LinearLayout.LayoutParams(MATCH, WRAP))
@@ -1330,38 +1338,44 @@ class MainActivity : Activity() {
             val row = makeJobRow(g, i)
             jobRows.add(row)
             val rlp = LinearLayout.LayoutParams(MATCH, WRAP)
-            rlp.setMargins(0, 0, 0, dp(6))
+            rlp.setMargins(dp(2), 0, dp(2), dp(7))
             col.addView(row.root, rlp)
         }
         return pageScroll(col)
     }
 
     private fun makeJobRow(g: Game, i: Int): JobRow {
-        val root = cardBox(FrameStyle.CARD)
+        val root = LinearLayout(this)
+        root.orientation = LinearLayout.HORIZONTAL
+        root.gravity = Gravity.CENTER_VERTICAL
+        root.background = RoyalCard(this)
+        root.setPadding(dp(9), dp(7), dp(9), dp(10))
 
-        val badge = TextView(this)
-        badge.gravity = Gravity.CENTER
-        badge.typeface = Typeface.DEFAULT_BOLD
-        badge.textSize = 15f
-        badge.setTextColor(FrameStyle.GOLD.text)
-        badge.background = BevelDrawable(this, FrameStyle.GOLD, 20f, false, 3f)
-        root.addView(badge, LinearLayout.LayoutParams(dp(44), dp(47)))
+        val badge = Medallion(this)
+        root.addView(badge, LinearLayout.LayoutParams(dp(46), dp(46)))
 
         val mid = vcol()
-        val title = label(T(g.rank.gens[i].name), 15f, Pal.TEXT, true)
-        val sub = label("", 11f, Pal.SUB, false)
-        val bar = BarView(this)
-        mid.addView(title, LinearLayout.LayoutParams(WRAP, WRAP))
+        val title = FitText(this, 14f, 9f)
+        title.typeface = Fonts.cinzel(this)
+        title.paint.isFakeBoldText = true
+        title.setTextColor(Pal.TEXT)
+        title.text = T(g.rank.gens[i].name)
+        val sub = label("", 11.5f, Pal.SUB, false)
+        sub.setSingleLine(true)
+        val bar = RoyalBar(this)
+        val ms = label("", 10f, Pal.SUB, false)
+        ms.gravity = Gravity.END
+        ms.setSingleLine(true)
+        mid.addView(title, LinearLayout.LayoutParams(MATCH, WRAP))
         mid.addView(sub, lp(1))
-        mid.addView(bar, LinearLayout.LayoutParams(MATCH, dp(6)).also { it.topMargin = dp(5) })
+        mid.addView(bar, LinearLayout.LayoutParams(MATCH, dp(6)).also { it.topMargin = dp(4) })
+        mid.addView(ms, lp(1))
         val mlp = LinearLayout.LayoutParams(0, WRAP, 1f)
-        mlp.setMargins(dp(10), 0, dp(8), 0)
+        mlp.setMargins(dp(9), 0, dp(8), 0)
         root.addView(mid, mlp)
 
-        val btn = UiButton(this, "", FrameStyle.DISABLED)
-        btn.textSize = 13f
-        btn.setPadding(dp(10), dp(6), dp(10), dp(10))
-        btn.minWidth = dp(92)
+        val btn = RoyalButton(this, "")
+        btn.textSize = 12f
         val idx = i
         btn.setOnClickListener {
             val gg = game
@@ -1375,8 +1389,8 @@ class MainActivity : Activity() {
                 refresh()
             }
         }
-        root.addView(btn, LinearLayout.LayoutParams(WRAP, WRAP))
-        return JobRow(root, badge, title, sub, bar, btn)
+        root.addView(btn, LinearLayout.LayoutParams(dp(88), WRAP))
+        return JobRow(root, badge, title, sub, bar, ms, btn)
     }
 
     private fun buildPowerPage(g: Game): View {
@@ -2018,25 +2032,29 @@ class MainActivity : Activity() {
             row.root.visibility = if (visible) View.VISIBLE else View.GONE
             if (!visible) continue
 
-            setT(row.badge, owned.toString())
+            row.badge.value = owned.toString()
             val nm = g.nextMilestone(owned)
-            setT(
-                row.sub,
-                "+" + Fmt.rate(g.perUnit(i)) + T("/sn her biri") +
-                    (if (nm > 0) "  ·  ×2: " + nm else T("  ·  tam çarpan"))
-            )
+            val k = g.buyCount(i, buyMode)
+            val kk = if (k < 1) 1 else k
+            // Kazanç önizlemesi: yalnızca okuma (oyun kuralı değişmez)
+            val bg = g.perUnit(i) / g.milestoneMult(owned)
+            val gain = bg * ((owned + kk) * g.milestoneMult(owned + kk) - owned * g.milestoneMult(owned))
+            val lv = T("Sv") + " " + owned + " → " + (owned + kk) + "  ·  "
+            val gs = "+" + Fmt.rate(gain) + T(" ₺/sn")
+            val sb = SpannableStringBuilder(lv + gs)
+            sb.setSpan(ForegroundColorSpan(Pal.GAIN), lv.length, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (row.sub.text.toString() != sb.toString()) row.sub.text = sb
+            setT(row.ms, if (nm > 0) T("×2 için ") + nm else T("Tam çarpan"))
             var prev = 0
             for (x in Game.MILESTONES) if (x <= owned) prev = x
             row.bar.progress = if (nm > 0) (owned - prev).toFloat() / (nm - prev).toFloat() else 1f
 
-            val k = g.buyCount(i, buyMode)
-            val kk = if (k < 1) 1 else k
             val cost = g.bulkCost(i, kk)
-            setT(row.btn, "Al ×" + kk + "\n₺" + Fmt.money(cost))
-            row.btn.applyStyle(if (k >= 1) FrameStyle.GOOD else FrameStyle.DISABLED)
+            row.btn.set(T("Yükselt"), "₺" + Fmt.money(cost))
+            row.btn.applyOn(k >= 1)
         }
         val mbb = modeBtn
-        if (mbb != null) setT(mbb, if (buyMode == Game.MODE_MAX) T("Maks") else "×" + buyMode)
+        if (mbb != null) mbb.set(if (buyMode == Game.MODE_MAX) T("Maks") else "×" + buyMode)
         if (jobRows.isNotEmpty()) pulse(jobRows[0].btn, step == 1)
     }
 
