@@ -50,6 +50,15 @@ class SaveData(var playerId: String, var name: String, var createdAt: Long) {
     var ticketDay = -1     // Hızlı Tıklama'nın son oynandığı gün
     var ticketScore = 0    // Hızlı Tıklama'da bugün alınan en iyi skor (dokunma sayısı)
 
+    // Oyun Salonu (v0.13.0): Kralın Kaçışı ve Okçu Kral sınırsız denenebilir;
+    // ödül sadece o günün en iyi skoru geçildiğinde verilir (kötüye kullanmayı önler).
+    var runnerBest = 0     // Kralın Kaçışı'nda bugüne dek alınan en yüksek skor (görsel, sadece rekor gösterimi)
+    var runnerDay = -1     // Kralın Kaçışı'nda ödülün son hesaplandığı gün (dayKey)
+    var runnerDayBest = 0  // Kralın Kaçışı'nda bugünkü en iyi (ödül almış) skor
+    var archeryBest = 0
+    var archeryDay = -1
+    var archeryDayBest = 0
+
     fun toJson(): JSONObject {
         val o = JSONObject()
         o.put("v", VERSION)
@@ -83,6 +92,12 @@ class SaveData(var playerId: String, var name: String, var createdAt: Long) {
         o.put("wday", wheelDay)
         o.put("tkday", ticketDay)
         o.put("tksc", ticketScore)
+        o.put("rnbest", runnerBest)
+        o.put("rnday", runnerDay)
+        o.put("rndbest", runnerDayBest)
+        o.put("arbest", archeryBest)
+        o.put("arday", archeryDay)
+        o.put("ardbest", archeryDayBest)
         val a = JSONArray()
         for (g in gens) a.put(g)
         o.put("gens", a)
@@ -133,6 +148,12 @@ class SaveData(var playerId: String, var name: String, var createdAt: Long) {
             d.wheelDay = o.optInt("wday", -1)
             d.ticketDay = o.optInt("tkday", -1)
             d.ticketScore = o.optInt("tksc", 0).coerceIn(0, 100000)
+            d.runnerBest = o.optInt("rnbest", 0).coerceIn(0, 10_000_000)
+            d.runnerDay = o.optInt("rnday", -1)
+            d.runnerDayBest = o.optInt("rndbest", 0).coerceIn(0, 10_000_000)
+            d.archeryBest = o.optInt("arbest", 0).coerceIn(0, 10_000_000)
+            d.archeryDay = o.optInt("arday", -1)
+            d.archeryDayBest = o.optInt("ardbest", 0).coerceIn(0, 10_000_000)
             val a = o.optJSONArray("gens")
             if (a != null) {
                 val n = if (a.length() < GEN_MAX) a.length() else GEN_MAX

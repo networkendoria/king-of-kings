@@ -1352,7 +1352,7 @@ class MainActivity : Activity() {
 
         col.addView(arcadeCard(T("Şans Çarkı"), T("Günde bir kez çevir, ödülünü kap.")) { openWheelScreen(g, saved) }, lp(14))
         col.addView(arcadeCard(T("Hızlı Tıklama"), T("15 saniyede ne kadar çok dokunursan o kadar kazanırsın.")) { openTicketScreen(g, saved) }, lp(10))
-        col.addView(arcadeCardLocked(T("Kralın Kaçışı"), T("Engellerden kaç, altın topla.")), lp(10))
+        col.addView(arcadeCard(T("Kralın Kaçışı"), T("Engellerden kaç, altın topla. Rekorun: ") + g.save.runnerBest) { openRunnerScreen(g, saved) }, lp(10))
         col.addView(arcadeCardLocked(T("Okçu Kral"), T("Hedefi vur, en yüksek skoru yap.")), lp(10))
 
         val homeBtn = UiButton(this, T("Ana Oyuna Dön"), FrameStyle.SLATE)
@@ -1406,6 +1406,64 @@ class MainActivity : Activity() {
         sc.setPadding(dp(16), dp(20), dp(16), dp(20))
         f.addView(sc, FrameLayout.LayoutParams(MATCH, MATCH))
         return f
+    }
+
+    private fun openRunnerScreen(g: Game, saved: View) {
+        back = { openArcadeHome(g, saved); true }
+        setScreen(buildRunnerPage(g, saved))
+    }
+
+    private fun buildRunnerPage(g: Game, saved: View): View {
+        val f = arcadeFrame()
+        val rv = RunnerView(this)
+        f.addView(rv, FrameLayout.LayoutParams(MATCH, MATCH))
+
+        val topRow = LinearLayout(this)
+        topRow.orientation = LinearLayout.HORIZONTAL
+        val quitBtn = UiButton(this, T("Oyun Salonuna Dön"), FrameStyle.SLATE)
+        quitBtn.textSize = 12f
+        quitBtn.setOnClickListener { openArcadeHome(g, saved) }
+        topRow.addView(quitBtn, LinearLayout.LayoutParams(WRAP, WRAP))
+        val tlp = FrameLayout.LayoutParams(WRAP, WRAP)
+        tlp.gravity = Gravity.TOP or Gravity.END
+        tlp.topMargin = dp(10)
+        tlp.rightMargin = dp(10)
+        f.addView(topRow, tlp)
+
+        rv.onGameOver = { score, coinsCollected ->
+            ui.post { rewardRunnerRun(g, rv, saved, score, coinsCollected) }
+        }
+        return f
+    }
+
+    /** Kralın Kaçışı ödülü: sınırsız deneme serbest, ama ₺ ödülü yalnızca o günün rekoru kırılınca verilir
+     * (aynı/daha düşük skorla tekrar tekrar oynayıp para üretmeyi engeller). */
+    private fun rewardRunnerRun(g: Game, rv: RunnerView, saved: View, score: Int, coinsCollected: Int) {
+        val s = g.save
+        if (s.runnerDay != s.dayKey) {
+            s.runnerDay = s.dayKey
+            s.runnerDayBest = 0
+        }
+        if (score > s.runnerBest) s.runnerBest = score
+        val msg: String
+        if (score > s.runnerDayBest) {
+            s.runnerDayBest = score
+            val mult = (0.4 + score / 50.0).coerceIn(0.4, 5.0)
+            val amt = WheelGame.baseAmount(g) * mult
+            g.grant(amt)
+            Sfx.play(Sfx.UNLOCK, 0.6f, 1f)
+            msg = T("Yeni günlük rekor!\nSkor: ") + score + T(" · Altın: ") + coinsCollected +
+                T("\n\nKazandığın: ₺") + Fmt.money(amt)
+        } else {
+            msg = T("Skor: ") + score + T(" · Altın: ") + coinsCollected +
+                T("\n\nBugünün rekoru (") + s.runnerDayBest + T(") geçilmedi, ödül yok.")
+        }
+        saveNow()
+        overlay.modal(
+            T("Oyun bitti"), msg,
+            Overlay.Btn(T("Tekrar Dene")) { rv.reset() },
+            Overlay.Btn(T("Oyun Salonuna Dön")) { openArcadeHome(g, saved) }
+        )
     }
 
     private fun buildTicketPage(g: Game, saved: View): View {
