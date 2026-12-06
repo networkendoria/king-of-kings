@@ -1353,7 +1353,7 @@ class MainActivity : Activity() {
         col.addView(arcadeCard(T("Şans Çarkı"), T("Günde bir kez çevir, ödülünü kap.")) { openWheelScreen(g, saved) }, lp(14))
         col.addView(arcadeCard(T("Hızlı Tıklama"), T("15 saniyede ne kadar çok dokunursan o kadar kazanırsın.")) { openTicketScreen(g, saved) }, lp(10))
         col.addView(arcadeCard(T("Kralın Kaçışı"), T("Engellerden kaç, altın topla. Rekorun: ") + g.save.runnerBest) { openRunnerScreen(g, saved) }, lp(10))
-        col.addView(arcadeCardLocked(T("Okçu Kral"), T("Hedefi vur, en yüksek skoru yap.")), lp(10))
+        col.addView(arcadeCard(T("Okçu Kral"), T("Hedefi vur, en yüksek skoru yap. Rekorun: ") + g.save.archeryBest) { openArcherScreen(g, saved) }, lp(10))
 
         val homeBtn = UiButton(this, T("Ana Oyuna Dön"), FrameStyle.SLATE)
         homeBtn.setOnClickListener { exitArcade(g, saved) }
@@ -1462,6 +1462,64 @@ class MainActivity : Activity() {
         overlay.modal(
             T("Oyun bitti"), msg,
             Overlay.Btn(T("Tekrar Dene")) { rv.reset() },
+            Overlay.Btn(T("Oyun Salonuna Dön")) { openArcadeHome(g, saved) }
+        )
+    }
+
+    private fun openArcherScreen(g: Game, saved: View) {
+        back = { openArcadeHome(g, saved); true }
+        setScreen(buildArcherPage(g, saved))
+    }
+
+    private fun buildArcherPage(g: Game, saved: View): View {
+        val f = arcadeFrame()
+        val av = ArcherView(this)
+        f.addView(av, FrameLayout.LayoutParams(MATCH, MATCH))
+
+        val topRow = LinearLayout(this)
+        topRow.orientation = LinearLayout.HORIZONTAL
+        val quitBtn = UiButton(this, T("Oyun Salonuna Dön"), FrameStyle.SLATE)
+        quitBtn.textSize = 12f
+        quitBtn.setOnClickListener { openArcadeHome(g, saved) }
+        topRow.addView(quitBtn, LinearLayout.LayoutParams(WRAP, WRAP))
+        val tlp = FrameLayout.LayoutParams(WRAP, WRAP)
+        tlp.gravity = Gravity.TOP or Gravity.END
+        tlp.topMargin = dp(10)
+        tlp.rightMargin = dp(10)
+        f.addView(topRow, tlp)
+
+        av.onRoundOver = { score, bestHit ->
+            ui.post { rewardArcherRound(g, av, saved, score, bestHit) }
+        }
+        return f
+    }
+
+    /** Okçu Kral ödülü: Kralın Kaçışı ile aynı mantık — sınırsız deneme, ödül yalnızca
+     * o günün rekoru kırılınca verilir. */
+    private fun rewardArcherRound(g: Game, av: ArcherView, saved: View, score: Int, bestHit: Int) {
+        val s = g.save
+        if (s.archeryDay != s.dayKey) {
+            s.archeryDay = s.dayKey
+            s.archeryDayBest = 0
+        }
+        if (score > s.archeryBest) s.archeryBest = score
+        val msg: String
+        if (score > s.archeryDayBest) {
+            s.archeryDayBest = score
+            val mult = (0.4 + score / 80.0).coerceIn(0.4, 5.0)
+            val amt = WheelGame.baseAmount(g) * mult
+            g.grant(amt)
+            Sfx.play(Sfx.UNLOCK, 0.6f, 1f)
+            msg = T("Yeni günlük rekor!\nSkor: ") + score +
+                T("\n\nKazandığın: ₺") + Fmt.money(amt)
+        } else {
+            msg = T("Skor: ") + score +
+                T("\n\nBugünün rekoru (") + s.archeryDayBest + T(") geçilmedi, ödül yok.")
+        }
+        saveNow()
+        overlay.modal(
+            T("Tur bitti"), msg,
+            Overlay.Btn(T("Tekrar Dene")) { av.reset() },
             Overlay.Btn(T("Oyun Salonuna Dön")) { openArcadeHome(g, saved) }
         )
     }
