@@ -17,6 +17,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.text.Editable
 import android.text.InputFilter
 import android.text.InputType
@@ -89,6 +90,7 @@ class MainActivity : Activity() {
     private var modeRow: LinearLayout? = null
     private var modeBtn: RoyalButton? = null
     private var profileBox: ProfileBox? = null
+    private var arcadeAwayAt = 0L
     private var lastLevel = -1
     private var achCol: LinearLayout? = null
     private var achSig = ""
@@ -1233,7 +1235,7 @@ class MainActivity : Activity() {
         pages.add(buildPowerPage(g))
         pages.add(buildQuestPage())
         pages.add(buildAchPage())
-        pages.add(buildMinigamesPage(g))
+        pages.add(FrameLayout(this)) // Oyunlar sekmesi artık tam ekran Oyun Salonu açar, bu sayfa kullanılmaz
         pages.add(buildMenuPage(g))
 
         val bar = LinearLayout(this)
@@ -1242,7 +1244,7 @@ class MainActivity : Activity() {
         for (i in 0 until 5) {
             val tv = TabView(this, tabIcons[i], T(tabNames[i]))
             val idx = i
-            tv.setOnClickListener { onTabClick(idx) }
+            tv.setOnClickListener { if (idx == 4) onArcadeTabClick() else onTabClick(idx) }
             tabViews.add(tv)
             val tlp = LinearLayout.LayoutParams(0, dp(62), 1f)
             tlp.setMargins(dp(3), dp(2), dp(3), dp(2))
@@ -1283,6 +1285,153 @@ class MainActivity : Activity() {
             return
         }
         showTab(i)
+    }
+
+    // ---------- Oyun Salonu (tam ekran mini oyunlar) ----------
+
+    private fun onArcadeTabClick() {
+        val g = game ?: return
+        if (!tabUnlocked(4, g.save.tut)) {
+            overlay.toast(T("Bu bölüm henüz kilitli"))
+            return
+        }
+        val saved = gameRoot ?: return
+        arcadeAwayAt = SystemClock.elapsedRealtime()
+        openArcadeHome(g, saved)
+    }
+
+    /** Ana oyun ekranına geri döner ve Oyun Salonu'nda geçen süreyi ana oyunun kazancına ekler
+     * (GameView ekrandan ayrılınca durduğu için, dönüşte geçen süreyi tek seferde telafi ederiz). */
+    private fun exitArcade(g: Game, saved: View) {
+        val now = SystemClock.elapsedRealtime()
+        if (arcadeAwayAt > 0L) {
+            val elapsed = ((now - arcadeAwayAt) / 1000.0).coerceIn(0.0, 86400.0)
+            if (elapsed > 0.5) g.update(elapsed)
+            arcadeAwayAt = 0L
+        }
+        setScreen(saved)
+        back = null
+        refresh()
+    }
+
+    private fun openArcadeHome(g: Game, saved: View) {
+        back = { exitArcade(g, saved); true }
+        setScreen(buildArcadePage(g, saved))
+    }
+
+    private fun arcadeFrame(): FrameLayout {
+        val f = FrameLayout(this)
+        f.setBackgroundColor(Pal.BG)
+        return f
+    }
+
+    private fun arcadeCard(title: String, desc: String, locked: Boolean = false, action: () -> Unit): View {
+        val c = vcol()
+        c.background = RoyalCard(this)
+        c.setPadding(dp(13), dp(12), dp(13), dp(14))
+        c.isClickable = !locked
+        c.alpha = if (locked) 0.55f else 1f
+        val tt = label(title, 15.5f, Pal.GOLD_LIGHT, true)
+        tt.typeface = Fonts.cinzel(this)
+        tt.paint.isFakeBoldText = true
+        c.addView(tt, LinearLayout.LayoutParams(WRAP, WRAP))
+        c.addView(label(desc, 11.5f, Pal.SUB, false), lp(3))
+        if (locked) {
+            c.addView(label(T("Yakında"), 11f, Pal.GOLD, true), lp(6))
+        } else {
+            c.setOnClickListener { action() }
+        }
+        return c
+    }
+
+    private fun buildArcadePage(g: Game, saved: View): View {
+        val f = arcadeFrame()
+        val col = vcol()
+        col.addView(royalTitle(this, T("Oyun Salonu"), 19f), LinearLayout.LayoutParams(WRAP, WRAP))
+        col.addView(label(T("Bir oyun seç, ana oyunun kazancı sen oynarken de birikmeye devam eder."), 11.5f, Pal.SUB, false), lp(4))
+
+        col.addView(arcadeCard(T("Şans Çarkı"), T("Günde bir kez çevir, ödülünü kap.")) { openWheelScreen(g, saved) }, lp(14))
+        col.addView(arcadeCard(T("Hızlı Tıklama"), T("15 saniyede ne kadar çok dokunursan o kadar kazanırsın.")) { openTicketScreen(g, saved) }, lp(10))
+        col.addView(arcadeCardLocked(T("Kralın Kaçışı"), T("Engellerden kaç, altın topla.")), lp(10))
+        col.addView(arcadeCardLocked(T("Okçu Kral"), T("Hedefi vur, en yüksek skoru yap.")), lp(10))
+
+        val homeBtn = UiButton(this, T("Ana Oyuna Dön"), FrameStyle.SLATE)
+        homeBtn.setOnClickListener { exitArcade(g, saved) }
+        col.addView(homeBtn, lp(16))
+
+        val sc = pageScroll(col)
+        sc.setPadding(dp(16), dp(20), dp(16), dp(20))
+        f.addView(sc, FrameLayout.LayoutParams(MATCH, MATCH))
+        return f
+    }
+
+    private fun arcadeCardLocked(title: String, desc: String): View = arcadeCard(title, desc, true) {}
+
+    private fun openWheelScreen(g: Game, saved: View) {
+        back = { openArcadeHome(g, saved); true }
+        setScreen(buildWheelPage(g, saved))
+        refreshMinigames(g)
+    }
+
+    private fun openTicketScreen(g: Game, saved: View) {
+        back = { openArcadeHome(g, saved); true }
+        setScreen(buildTicketPage(g, saved))
+        refreshMinigames(g)
+    }
+
+    private fun buildWheelPage(g: Game, saved: View): View {
+        val f = arcadeFrame()
+        val col = vcol()
+        col.gravity = Gravity.CENTER_HORIZONTAL
+        col.addView(royalTitle(this, T("Şans Çarkı"), 18f), LinearLayout.LayoutParams(WRAP, WRAP))
+        col.addView(label(T("Günde bir kez oynanabilir, her gün yenilenir."), 11.5f, Pal.SUB, false), lp(2))
+        val wv = WheelView(this)
+        col.addView(wv, LinearLayout.LayoutParams(dp(200), dp(200)).also { it.topMargin = dp(16) })
+        val wbtn = RoyalButton(this, T("Çevir"))
+        wbtn.textSize = 15f
+        wbtn.setOnClickListener { spinWheel() }
+        col.addView(wbtn, LinearLayout.LayoutParams(dp(170), WRAP).also { it.topMargin = dp(16); it.gravity = Gravity.CENTER_HORIZONTAL })
+        val wst = label("", 11.5f, Pal.SUB, false)
+        wst.gravity = Gravity.CENTER
+        col.addView(wst, lp(10))
+        wheelView = wv
+        wheelBtn = wbtn
+        wheelStatus = wst
+
+        val backBtn = UiButton(this, T("Oyun Salonuna Dön"), FrameStyle.SLATE)
+        backBtn.setOnClickListener { openArcadeHome(g, saved) }
+        col.addView(backBtn, lp(20))
+
+        val sc = pageScroll(col)
+        sc.setPadding(dp(16), dp(20), dp(16), dp(20))
+        f.addView(sc, FrameLayout.LayoutParams(MATCH, MATCH))
+        return f
+    }
+
+    private fun buildTicketPage(g: Game, saved: View): View {
+        val f = arcadeFrame()
+        val col = vcol()
+        col.gravity = Gravity.CENTER_HORIZONTAL
+        col.addView(royalTitle(this, T("Hızlı Tıklama"), 18f), LinearLayout.LayoutParams(WRAP, WRAP))
+        col.addView(label(T("15 saniyede ne kadar çok dokunursan o kadar kazanırsın."), 11.5f, Pal.SUB, false), lp(2))
+        val tbtn = RoyalButton(this, T("Oyna"))
+        tbtn.textSize = 15f
+        tbtn.setOnClickListener { startTicketGame() }
+        col.addView(tbtn, LinearLayout.LayoutParams(dp(170), WRAP).also { it.topMargin = dp(18); it.gravity = Gravity.CENTER_HORIZONTAL })
+        val tst = label("", 11.5f, Pal.SUB, false)
+        tst.gravity = Gravity.CENTER
+        col.addView(tst, lp(10))
+        ticketBtn = tbtn
+        ticketStatus = tst
+
+        val backBtn = UiButton(this, T("Oyun Salonuna Dön"), FrameStyle.SLATE)
+        backBtn.setOnClickListener { openArcadeHome(g, saved) }
+        col.addView(backBtn, lp(20))
+
+        val sc = pageScroll(col)
+        sc.setPadding(dp(16), dp(20), dp(16), dp(20))
+        f.addView(sc, FrameLayout.LayoutParams(MATCH, MATCH))
+        return f
     }
 
     private fun showTab(i: Int) {
@@ -1682,54 +1831,6 @@ class MainActivity : Activity() {
         b.setOnClickListener { action() }
         row.addView(b, LinearLayout.LayoutParams(WRAP, WRAP))
         return row
-    }
-
-    private fun buildMinigamesPage(g: Game): View {
-        val col = vcol()
-        col.addView(royalTitle(this, T("Mini Oyunlar"), 17f), LinearLayout.LayoutParams(WRAP, WRAP))
-        col.addView(label(T("Günde bir kez oynanabilir, her gün yenilenir."), 11.5f, Pal.SUB, false), lp(2))
-
-        val wc = vcol()
-        wc.gravity = Gravity.CENTER_HORIZONTAL
-        wc.background = RoyalCard(this)
-        wc.setPadding(dp(12), dp(12), dp(12), dp(14))
-        val wt = label(T("Şans Çarkı"), 15f, Pal.GOLD_LIGHT, true)
-        wt.typeface = Fonts.cinzel(this)
-        wt.paint.isFakeBoldText = true
-        wc.addView(wt, LinearLayout.LayoutParams(WRAP, WRAP))
-        val wv = WheelView(this)
-        wc.addView(wv, LinearLayout.LayoutParams(dp(148), dp(148)).also { it.topMargin = dp(8) })
-        val wbtn = RoyalButton(this, T("Çevir"))
-        wbtn.textSize = 14f
-        wbtn.setOnClickListener { spinWheel() }
-        wc.addView(wbtn, LinearLayout.LayoutParams(dp(140), WRAP).also { it.topMargin = dp(10); it.gravity = Gravity.CENTER_HORIZONTAL })
-        val wst = label("", 11f, Pal.SUB, false)
-        wst.gravity = Gravity.CENTER
-        wc.addView(wst, lp(6))
-        wheelView = wv
-        wheelBtn = wbtn
-        wheelStatus = wst
-        col.addView(wc, LinearLayout.LayoutParams(MATCH, WRAP).also { it.topMargin = dp(10) })
-
-        val tc = vcol()
-        tc.background = RoyalCard(this)
-        tc.setPadding(dp(12), dp(10), dp(12), dp(13))
-        val tt = label(T("Hızlı Tıklama"), 15f, Pal.GOLD_LIGHT, true)
-        tt.typeface = Fonts.cinzel(this)
-        tt.paint.isFakeBoldText = true
-        tc.addView(tt, LinearLayout.LayoutParams(WRAP, WRAP))
-        tc.addView(label(T("15 saniyede ne kadar çok dokunursan o kadar kazanırsın."), 11.5f, Pal.SUB, false), lp(2))
-        val tbtn = RoyalButton(this, T("Oyna"))
-        tbtn.textSize = 14f
-        tbtn.setOnClickListener { startTicketGame() }
-        tc.addView(tbtn, LinearLayout.LayoutParams(dp(140), WRAP).also { it.topMargin = dp(10); it.gravity = Gravity.CENTER_HORIZONTAL })
-        val tst = label("", 11f, Pal.SUB, false)
-        tc.addView(tst, lp(6))
-        ticketBtn = tbtn
-        ticketStatus = tst
-        col.addView(tc, LinearLayout.LayoutParams(MATCH, WRAP).also { it.topMargin = dp(10) })
-
-        return pageScroll(col)
     }
 
     private fun spinWheel() {
