@@ -1,9 +1,12 @@
 package com.zyven.kingofkings
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
 
@@ -12,12 +15,16 @@ import android.view.View
  * Karakter otomatik koşar, dokununca zıplar; engellerden kaçar, altın toplar.
  * Döngü GameView ile aynı mantıkla View'in attach/detach durumuna bağlıdır (CPU/RAM tasarrufu):
  * ekran görünürken çalışır, ekrandan ayrılınca tamamen durur.
+ *
+ * Engel-aralığı güvenli bir minimumun altına düşmez (her zaman zıplamaya yetecek süre bırakılır)
+ * ve altınlar artık rastgele/alakasız yerlerde değil, ya o anki engelin tam üstünde (zıplayınca
+ * toplanacak şekilde) ya da engelsiz, yerde koşarken kendiliğinden toplanan kısa bir dizi halinde çıkar.
  */
 class RunnerView(ctx: Context) : View(ctx) {
 
     var onGameOver: ((score: Int, coins: Int) -> Unit)? = null
 
-    private class Obstacle(var x: Float, val w: Float, val h: Float)
+    private class Obstacle(var x: Float, val w: Float, val h: Float, val art: Bitmap)
     private class Coin(var x: Float, var y: Float)
 
     private var looping = false
@@ -31,13 +38,13 @@ class RunnerView(ctx: Context) : View(ctx) {
     private var playerY = 0f
     private var playerVy = 0f
     private var onGround = true
+    private var maxJumpRise = 0f
 
     private var baseSpeed = 0f
     private var speed = 0f
     private var elapsed = 0f
     private var coins = 0
-    private var spawnTimer = 1.0f
-    private var coinTimer = 0.8f
+    private var spawnTimer = 1.1f
 
     private val obstacles = ArrayList<Obstacle>()
     private val coinList = ArrayList<Coin>()
@@ -45,6 +52,14 @@ class RunnerView(ctx: Context) : View(ctx) {
 
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val tp = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val srcRect = Rect()
+    private val dstRect = RectF()
+
+    private val kingArt: Bitmap by lazy { Art.get(context, R.drawable.runner_king) }
+    private val coinArt: Bitmap by lazy { Art.get(context, R.drawable.runner_coin) }
+    private val obstacleArts: List<Bitmap> by lazy {
+        listOf(Art.get(context, R.drawable.runner_obstacle1), Art.get(context, R.drawable.runner_obstacle2))
+    }
 
     init {
         tp.typeface = Fonts.cinzel(ctx)
@@ -83,6 +98,10 @@ class RunnerView(ctx: Context) : View(ctx) {
         playerSize = context.dpf(36f)
         playerX = w * 0.16f
         baseSpeed = context.dpf(180f)
+        // zıplama fiziğiyle birebir uyumlu azami zıplama yüksekliği: v^2 / (2g)
+        val vy = context.dpf(640f)
+        val gAcc = context.dpf(1750f)
+        maxJumpRise = (vy * vy) / (2f * gAcc)
         reset()
     }
 
@@ -95,8 +114,7 @@ class RunnerView(ctx: Context) : View(ctx) {
         speed = baseSpeed
         elapsed = 0f
         coins = 0
-        spawnTimer = 1.0f
-        coinTimer = 0.8f
+        spawnTimer = 1.1f
         gameOver = false
         started = true
     }
@@ -115,6 +133,36 @@ class RunnerView(ctx: Context) : View(ctx) {
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.action == MotionEvent.ACTION_DOWN) jump()
         return true
+    }
+
+    private fun spawnObstacle(): Obstacle {
+        val w = width.toFloat()
+        val oh = context.dpf(24f + rng.nextInt(22))
+        val ow = context.dpf(16f + rng.nextInt(14))
+        val art = obstacleArts[rng.nextInt(obstacleArts.size)]
+        val o = Obstacle(w + ow, ow, oh, art)
+        obstacles.add(o)
+        return o
+    }
+
+    /** Engel üstüne, tam o engeli atlarken toplanacak şekilde tek bir altın koyar
+     * (azami zıplama yüksekliğinin içinde kalır, asla erişilemez yerde çıkmaz). */
+    private fun spawnCoinAboveObstacle(o: Obstacle) {
+        val margin = context.dpf(26f)
+        val desired = groundY - o.h - margin
+        val minY = groundY - maxJumpRise * 0.85f // güvenli üst sınır (tam tepe değil, biraz pay bırak)
+        val cy = desired.coerceAtLeast(minY)
+        coinList.add(Coin(o.x + o.w / 2f, cy))
+    }
+
+    /** Engelsiz, yere yakın bir dizi altın: koşarken zıplamadan kendiliğinden toplanır. */
+    private fun spawnGroundCoinRow() {
+        val w = width.toFloat()
+        val cy = groundY - playerSize * 0.55f
+        val count = 2 + rng.nextInt(2)
+        for (i in 0 until count) {
+            coinList.add(Coin(w + context.dpf(30f) + i * context.dpf(34f), cy))
+        }
     }
 
     private fun step() {
@@ -136,18 +184,16 @@ class RunnerView(ctx: Context) : View(ctx) {
 
         spawnTimer -= dt
         if (spawnTimer <= 0f) {
-            val w = width.toFloat()
-            val oh = context.dpf(24f + rng.nextInt(22))
-            val ow = context.dpf(16f + rng.nextInt(14))
-            obstacles.add(Obstacle(w + ow, ow, oh))
-            spawnTimer = (1.0f - minOf(elapsed * 0.012f, 0.55f)) + rng.nextFloat() * 0.45f
-        }
-        coinTimer -= dt
-        if (coinTimer <= 0f) {
-            val w = width.toFloat()
-            val cy = groundY - playerSize - context.dpf(14f + rng.nextInt(55))
-            coinList.add(Coin(w + context.dpf(10f), cy))
-            coinTimer = 0.9f + rng.nextFloat() * 0.9f
+            val r = rng.nextFloat()
+            if (r < 0.78f) {
+                val o = spawnObstacle()
+                if (r < 0.40f) spawnCoinAboveObstacle(o)
+            } else {
+                spawnGroundCoinRow()
+            }
+            // güvenli minimum boşluk: hız ne olursa olsun tepki/zıplama için yeterli süre kalır
+            // (süre arttıkça biraz sıkışır ama asla 0.85sn'nin altına inmez)
+            spawnTimer = (1.35f - minOf(elapsed * 0.008f, 0.5f)) + rng.nextFloat() * 0.5f
         }
 
         var hit = false
@@ -177,13 +223,23 @@ class RunnerView(ctx: Context) : View(ctx) {
             if (c.x < -context.dpf(20f)) { ic.remove(); continue }
             val dx = c.x - (playerX + playerSize / 2f)
             val dy = c.y - (playerY + playerSize / 2f)
-            val r = playerSize * 0.7f
+            val r = playerSize * 0.75f
             if (dx * dx + dy * dy < r * r) {
                 coins++
                 Sfx.play(Sfx.COIN, 0.5f, 1.2f)
                 ic.remove()
             }
         }
+    }
+
+    private fun drawBmp(c: Canvas, bmp: Bitmap, cx: Float, bottomY: Float, boxW: Float, boxH: Float) {
+        val ratio = bmp.width.toFloat() / bmp.height.toFloat()
+        var dw = boxW
+        var dh = dw / ratio
+        if (dh < boxH) { dh = boxH; dw = dh * ratio }
+        srcRect.set(0, 0, bmp.width, bmp.height)
+        dstRect.set(cx - dw / 2f, bottomY - dh, cx + dw / 2f, bottomY)
+        c.drawBitmap(bmp, srcRect, dstRect, p)
     }
 
     override fun onDraw(c: Canvas) {
@@ -199,19 +255,10 @@ class RunnerView(ctx: Context) : View(ctx) {
         p.color = Color.parseColor("#120308")
         c.drawRect(0f, groundY + context.dpf(4f), w, h, p)
 
-        p.color = Pal.CRIMSON_TOP
-        for (o in obstacles) c.drawRect(o.x, groundY - o.h, o.x + o.w, groundY, p)
+        for (o in obstacles) drawBmp(c, o.art, o.x + o.w / 2f, groundY, o.w * 1.35f, o.h * 1.15f)
+        for (cn in coinList) drawBmp(c, coinArt, cn.x, cn.y + context.dpf(10f), context.dpf(22f), context.dpf(22f))
 
-        p.color = Pal.GOLD_LIGHT
-        for (cn in coinList) c.drawCircle(cn.x, cn.y, context.dpf(8f), p)
-
-        p.color = if (gameOver) Color.parseColor("#7A1F2A") else Pal.GOLD_LIGHT
-        c.drawRoundRect(playerX, playerY, playerX + playerSize, playerY + playerSize, context.dpf(7f), context.dpf(7f), p)
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = context.dpf(2f)
-        p.color = Color.parseColor("#5B0F1C")
-        c.drawRoundRect(playerX, playerY, playerX + playerSize, playerY + playerSize, context.dpf(7f), context.dpf(7f), p)
-        p.style = Paint.Style.FILL
+        drawBmp(c, kingArt, playerX + playerSize / 2f, playerY + playerSize, playerSize * 1.7f, playerSize * 1.7f)
 
         tp.textSize = context.dpf(15f)
         c.drawText(T("Skor: ") + scoreValue(), context.dpf(10f), context.dpf(22f), tp)
